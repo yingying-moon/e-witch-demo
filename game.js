@@ -16,6 +16,21 @@
 
   const $ = id => document.getElementById(id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /* 角色精灵图（玩家提供的形象，已抠成透明 PNG） */
+  const SPRITES = {};
+  function loadSprites() {
+    const defs = {
+      heroine: "sprites/heroine.png", mage: "sprites/mage.png",
+      villager_m: "sprites/villager_m.png", villager_f: "sprites/villager_f.png"
+    };
+    for (const k in defs) {
+      const img = new Image();
+      img.onload = () => { SPRITES[k] = img; };
+      img.src = defs[k];
+    }
+  }
+  loadSprites();
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const rnd = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) / 4294967295; };
 
@@ -92,16 +107,20 @@
      [48, 24], [50, 30], [46, 35], [33, 40], [38, 41], [52, 38]].forEach((g, i) => {
       P.herbs.push({ id: i, x: g[0] * T + 16, y: g[1] * T + 20 });
     });
-    // 村民：开局围观，之后留在村里
+    // 村民：开局围观，之后留在村里（男女形象交替，多莉大婶固定女性）
     [[32, 19], [34, 19], [39, 19], [41, 19], [31, 21]].forEach((v, i) => {
+      const female = i % 2 === 1;
       const n = { id: "villager" + i, type: "villager", name: i === 0 ? "老约翰" : "灰烬村村民",
                   x: v[0] * T + 16, y: v[1] * T + 20, hp: i === 0 ? 30 : 25, maxHp: i === 0 ? 30 : 25,
-                  color: i === 0 ? "#8a7965" : "#a3937c", dir: 2, anim: 0, fleeing: false, dead: false, atkCd: 0 };
+                  color: female ? "#c08fa0" : "#8a7965", sprite: female ? "villager_f" : "villager_m",
+                  dir: 2, anim: 0, fleeing: false, dead: false, atkCd: 0 };
       npcs.push(n);
     });
     [[28, 34], [44, 34], [30, 37], [42, 37]].forEach((v, i) => {
+      const female = (i === 2 || i === 1);
       npcs.push({ id: "vp" + i, type: "villager", name: i === 2 ? "多莉大婶" : "灰烬村村民",
-        x: v[0] * T + 16, y: v[1] * T + 20, hp: 25, maxHp: 25, color: i === 2 ? "#c08fa0" : "#a3937c",
+        x: v[0] * T + 16, y: v[1] * T + 20, hp: 25, maxHp: 25,
+        color: female ? "#c08fa0" : "#a3937c", sprite: female ? "villager_f" : "villager_m",
         dir: 0, anim: 0, fleeing: false, dead: false, atkCd: 0 });
     });
   }
@@ -195,6 +214,25 @@
     if (hostile) { box(x + 12, y - 4, 3, 3, "#e24b4a"); }
   }
 
+  /* 用提供的形象图绘制角色；脚底对齐 (cx, cy)，朝左时水平翻转 */
+  function drawSprite(key, cx, cy, dir, scale, hostile) {
+    const img = SPRITES[key];
+    if (!img) { drawChar(cx, cy, dir, 0, "#6a4f8c", "#3a2f45", hostile); return; }
+    const s = scale || 0.5;
+    const w = Math.round(img.width * s), h = Math.round(img.height * s);
+    const x = Math.round(cx - w / 2), y = Math.round(cy - h + 4);
+    if (dir === 3) {
+      ctx.save();
+      ctx.translate(Math.round(cx), 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, -w / 2, y, w, h);
+      ctx.restore();
+    } else {
+      ctx.drawImage(img, x, y, w, h);
+    }
+    if (hostile) { box(Math.round(cx + 8), y - 3, 3, 3, "#e24b4a"); }
+  }
+
   function drawHerb(h) {
     box(h.x - 2, h.y - 6, 4, 8, "#4f9a63");
     box(h.x - 6, h.y - 3, 4, 3, "#6fb878");
@@ -238,21 +276,22 @@
 
     for (const n of npcs) {
       if (n.dead) continue;
-      drawChar(n.x, n.y, n.dir, n.anim, n.color, n.type === "cori" ? "#d8d2e8" : "#3a2f45", n.role === "hostile");
-      drawBar(n.x - 11, n.y - 30, 22, 3, n.hp / n.maxHp, "#d9536a");
+      drawSprite(n.sprite || "villager_m", n.x, n.y, n.dir, 0.5, n.role === "hostile");
+      drawBar(n.x - 11, n.y - 40, 22, 3, n.hp / n.maxHp, "#d9536a");
       ctx.font = "9px sans-serif"; ctx.textAlign = "center";
       ctx.fillStyle = n.role === "hostile" ? "#f0a0a0" : "#e0d6f0";
-      ctx.fillText(n.name, n.x, n.y - 34);
-      if (n.role === "hostile") { ctx.fillStyle = "#888"; ctx.fillText("[灰ID]", n.x, n.y - 42); }
+      ctx.fillText(n.name, n.x, n.y - 44);
+      if (n.role === "hostile") { ctx.fillStyle = "#888"; ctx.fillText("[灰ID]", n.x, n.y - 53); }
     }
     for (const e of P.enemies) {
-      drawChar(e.x, e.y, e.dir, e.anim, e.color, "#3a2f45", true);
-      drawBar(e.x - 11, e.y - 30, 22, 3, e.hp / e.maxHp, "#d9536a");
+      const sp = e.type === "cori" ? "mage" : "villager_m";
+      drawSprite(sp, e.x, e.y, e.dir, 0.5, true);
+      drawBar(e.x - 11, e.y - 40, 22, 3, e.hp / e.maxHp, "#d9536a");
       ctx.font = "9px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#f0a0a0";
-      ctx.fillText(S.npcs[e.type] ? S.npcs[e.type].name : "士兵", e.x, e.y - 34);
+      ctx.fillText(S.npcs[e.type] ? S.npcs[e.type].name : "士兵", e.x, e.y - 44);
     }
 
-    drawChar(P.x, P.y, P.dir, P.anim ? 1 : 0, "#6a4f8c", "#cfc6e8", false);
+    drawSprite("heroine", P.x, P.y, P.dir, 0.52, false);
     for (const s of P.shots) {
       box(s.x - 4, s.y - 4, 8, 8, "#ffb347");
       box(s.x - 2, s.y - 2, 4, 4, "#fff2a0");
@@ -780,6 +819,32 @@
 
   $("startBtn").onclick = start;
   $("nameInput").addEventListener("keydown", e => { if (e.key === "Enter") start(); });
+
+  /* ---------------- PWA：安装到桌面 ---------------- */
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+  let deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = $("tbInstall");
+    if (btn) btn.style.display = "flex";
+  });
+  const installBtn = $("tbInstall");
+  if (installBtn) {
+    const doInstall = e => {
+      e.preventDefault();
+      if (!deferredPrompt) { notice("请用浏览器菜单中的「添加到主屏幕」安装"); return; }
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(() => { deferredPrompt = null; installBtn.style.display = "none"; });
+    };
+    installBtn.addEventListener("click", doInstall);
+    installBtn.addEventListener("touchstart", e => { e.preventDefault(); doInstall(e); }, { passive: false });
+  }
+
   genMap();
   requestAnimationFrame(loop);
 })();
