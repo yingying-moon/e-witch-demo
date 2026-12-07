@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="灾厄女巫">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>艾尔德兰：不灭之月 · 灾厄女巫 前3章试玩</title>
+<title>艾尔德兰：不灭之月 · 灾厄女巫 前11章试玩</title>
 <style>
   * { box-sizing: border-box; }
   html, body {
@@ -128,8 +128,16 @@
     position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
     background: rgba(12,9,18,.8); pointer-events: auto; z-index: 15;
   }
-  #invcard { width: min(680px, 90%); padding: 20px 24px; }
-  #invcard h2 { font-size: 17px; color: #ffe9a8; margin: 0 0 14px; font-weight: 500; }
+  #invcard { width: min(680px, 90%); padding: 20px 24px; max-height: 84vh; overflow: auto; position: relative; }
+  #invcard h2 { font-size: 17px; color: #ffe9a8; margin: 0 0 14px; font-weight: 500; padding-right: 44px; }
+  #invClose {
+    position: absolute; right: 10px; top: 10px; width: 40px; height: 40px;
+    background: rgba(109,90,158,.9); border: 2px solid #b9a6e8; border-radius: 50%;
+    color: #fff; font-size: 20px; line-height: 1; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: manipulation; z-index: 2;
+  }
+  #invClose:active { background: #8a73c4; transform: scale(.92); }
   #invgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; min-height: 130px; }
   .item {
     background: rgba(255,255,255,.05); border: 1px solid #6d5f8c; border-radius: 3px;
@@ -208,6 +216,7 @@
         <div class="bar mp"><i id="mpbar" style="width:100%"></i><span class="barlabel" id="mptext">10/10</span></div>
         <div class="bar xp"><i id="xpbar" style="width:0%"></i><span class="barlabel" id="xptext">0/200</span></div>
         <div style="font-size:11px;color:#c9bce0;margin-top:5px" id="fearline">恐惧值 0 · 平民 0 敌对</div>
+        <div style="font-size:11px;color:#b6e6c2;margin-top:3px" id="domainline" hidden></div>
       </div>
       <div class="panel" id="quest">
         <h3 id="qtitle">序章：新生</h3>
@@ -255,7 +264,7 @@
     <div id="overlay">
       <div class="panel" id="startcard">
         <h1>艾尔德兰：不灭之月</h1>
-        <div class="sub">《灾厄女巫？我不是善良玩家吗！》同人试玩 · 前3章</div>
+        <div class="sub">《灾厄女巫？我不是善良玩家吗！》同人试玩 · 前11章</div>
         <div class="mail">
           收件箱 · 来自 <span class="hl">【？？？】</span><br>
           主题：<span class="hl">《艾尔德兰：不灭之月》限量内测邀请</span><br>
@@ -279,8 +288,9 @@
     <div id="inventory">
       <div class="panel" id="invcard">
         <h2>背包 · 鉴定术</h2>
+        <div id="invClose">✕</div>
         <div id="invgrid"></div>
-        <div id="invfoot">按 Esc 关闭 · 未鉴定物品显示灰色</div>
+        <div id="invfoot">点右上角 ✕ 或按 Esc 关闭 · 未鉴定物品显示灰色</div>
       </div>
     </div>
   </div>
