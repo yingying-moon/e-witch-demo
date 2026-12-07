@@ -12,6 +12,9 @@
   const MW = 80, MH = 56, PW = MW * T, PH = MH * T;
   const ARENA = { x: 36 * T, y: 17 * T };
   const VILLAGE = { x: 35 * T, y: 32 * T };
+  const CAMP = { x: 50 * T + 16, y: 24 * T + 16 };     // 猎巫人篝火营地（东北林间空地）
+  const DOMAIN = { x: 16 * T + 16, y: 37 * T + 16 };   // 沼泽北岸高地（领地选址）
+  const SWAMP = { x: 10 * T, y: 45 * T };              // 传送落点（黑泥沼泽）
   ctx.imageSmoothingEnabled = false;
 
   const $ = id => document.getElementById(id);
@@ -37,13 +40,14 @@
   let keys = {}, gameTime = 0, last = 0, paused = false;
   let scriptQueue = [], scriptWaiting = false, dialogueOpen = false, choiceOpen = false;
   let fadeTimer = null;
+  const pendingScripts = [];
 
   const P = {
     name: "巫尧", x: ARENA.x + 40, y: ARENA.y + 92, dir: 0, anim: 0, moving: false,
     level: 1, xp: 0, hp: 100, maxHp: 100, mp: 10, maxMp: 10, atk: 8,
     fear: 0, wanted: false, wantedSpawned: false,
     day: 1, mins: 12 * 60,
-    inv: [], identified: {}, skills: ["火球术"], flags: {},
+    inv: [], identified: {}, skills: ["火球术"], flags: {}, plantKinds: {},
     quests: {}, corpses: [], enemies: [], shots: [], parts: [], floats: [],
     herbs: [], interactedHerbs: {}, moonDone: false
   };
@@ -72,6 +76,11 @@
       const x = 2 + ((rnd(i, 7) * 18) | 0), y = 42 + ((rnd(i, 11) * 12) | 0);
       tiles[y][x] = 2;
     }
+    // 东北林间空地：猎巫人营地，以及从村东接出来的一条土路
+    rect(46, 21, 54, 27, 3);
+    rect(46, 25, 49, 33, 1);
+    // 沼泽北岸高地：领地选址
+    rect(13, 35, 20, 39, 3);
     // 房屋：村庄里 4 间
     [[27, 31, 4, 3], [39, 31, 4, 3], [27, 36, 4, 3], [39, 36, 4, 3]].forEach(h => {
       solids.push({ x: h[0] * T, y: h[1] * T, w: h[2] * T, h: h[3] * T, type: "house" });
@@ -86,6 +95,12 @@
     decor.push({ type: "fire", x: ARENA.x - 16, y: ARENA.y + 54 });
     // 歪脖子橡树
     decor.push({ type: "oak", x: 30 * T, y: 27 * T });
+    // 猎巫人营地
+    decor.push({ type: "campfire", x: 49 * T + 16, y: 23 * T + 12 });
+    decor.push({ type: "tent", x: 47 * T, y: 21 * T });
+    decor.push({ type: "tent", x: 52 * T + 8, y: 25 * T });
+    // 领地石台
+    decor.push({ type: "domainStone", x: DOMAIN.x - 16, y: DOMAIN.y - 24 });
     // 树（森林 + 零星）
     for (let i = 0; i < 420; i++) {
       const x = ((rnd(i, 31) * MW) | 0), y = ((rnd(i, 47) * MH) | 0);
@@ -93,6 +108,8 @@
       if (x > 25 && x < 47 && y > 28 && y < 41) continue;
       if (y < 22 && x > 30 && x < 43) continue;
       if (x < 22 && y > 39) continue;
+      if (x >= 45 && x <= 55 && y >= 19 && y <= 34) continue;
+      if (x >= 12 && x <= 21 && y >= 34 && y <= 40) continue;
       solids.push({ x: x * T, y: y * T, w: T, h: T, type: "tree" });
     }
     // 石头
@@ -100,12 +117,16 @@
       const x = ((rnd(i, 91) * MW) | 0), y = ((rnd(i, 53) * MH) | 0);
       if (tiles[y][x] === 1 || tiles[y][x] === 8) continue;
       if (x > 30 && x < 42 && y > 13 && y < 21) continue;
+      if (x >= 45 && x <= 55 && y >= 19 && y <= 34) continue;
+      if (x >= 12 && x <= 21 && y >= 34 && y <= 40) continue;
       solids.push({ x: x * T, y: y * T, w: T, h: T, type: "rock" });
     }
-    // 可采集草丛
+    // 可采集草丛（三种植物轮流出现，对应“采集 3 种”任务）
+    const KINDS = ["grass", "mushroom", "glowgrass"];
     [[33, 22], [38, 23], [31, 24], [40, 26], [34, 27], [44, 31], [29, 29], [42, 29],
-     [48, 24], [50, 30], [46, 35], [33, 40], [38, 41], [52, 38]].forEach((g, i) => {
-      P.herbs.push({ id: i, x: g[0] * T + 16, y: g[1] * T + 20 });
+     [48, 24], [50, 30], [46, 35], [33, 40], [38, 41], [52, 38], [18, 33], [22, 36],
+     [26, 24], [45, 22], [36, 42], [30, 44]].forEach((g, i) => {
+      P.herbs.push({ id: i, x: g[0] * T + 16, y: g[1] * T + 20, kind: KINDS[i % 3] });
     });
     // 村民：开局围观，之后留在村里（男女形象交替，多莉大婶固定女性）
     [[32, 19], [34, 19], [39, 19], [41, 19], [31, 21]].forEach((v, i) => {
@@ -193,6 +214,43 @@
     box(x + 14, y + 4, 26, 32, "#3d8a5c");
     box(x + 2, y + 20, 16, 16, "#2a5c40");
   }
+  function drawCampfire(x, y) {
+    const f = (gameTime * 8 | 0) % 4;
+    box(x + 2, y + 14, 26, 5, "#6b5a3a");
+    box(x + 6, y + 12, 18, 4, "#8a6a42");
+    box(x + 9, y + 4 - f, 10, 12 + f, "#e2602a");
+    box(x + 12, y - 1 - f, 4, 10 + f, "#ffc94f");
+    box(x, y + 20, 6, 4, "#6b6b72");
+    box(x + 24, y + 20, 6, 4, "#6b6b72");
+  }
+  function drawTent(x, y) {
+    ctx.fillStyle = "#5a4a3a";
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y + 30); ctx.lineTo(x + 20, y + 2); ctx.lineTo(x + 38, y + 30);
+    ctx.closePath(); ctx.fill();
+    box(x + 17, y + 16, 6, 14, "#2b231c");
+    box(x + 4, y + 28, 34, 3, "#463a2c");
+  }
+  function drawDomainStone(x, y) {
+    const g = .5 + .5 * Math.sin(gameTime * 3);
+    box(x + 6, y + 12, 22, 12, "#6f6a72");
+    box(x + 10, y + 4, 14, 10, "#8a848e");
+    ctx.globalAlpha = .45 + .4 * g;
+    box(x + 13, y - 4, 8, 9, "#c9a8ff");
+    ctx.globalAlpha = 1;
+  }
+  function drawDomain(x, y) {
+    box(x + 4, y + 26, 58, 26, "#b9a888");
+    box(x, y + 10, 66, 18, "#7d4444");
+    box(x - 3, y + 24, 72, 5, "#5e3131");
+    box(x + 26, y + 34, 14, 18, "#4a3222");
+    box(x + 48, y + 16, 11, 11, "#ffe9a8");
+    box(x + 53, y + 16, 1, 11, "#7a5c3a");
+    ctx.globalAlpha = .5 + .3 * Math.sin(gameTime * 2);
+    box(x + 2, y + 6, 4, 4, "#ffe9a8");
+    box(x + 60, y + 6, 4, 4, "#ffe9a8");
+    ctx.globalAlpha = 1;
+  }
 
   function drawChar(cx, cy, dir, frame, cloth, hair, hostile) {
     const x = Math.round(cx - 8), y = Math.round(cy - 24);
@@ -234,10 +292,21 @@
   }
 
   function drawHerb(h) {
-    box(h.x - 2, h.y - 6, 4, 8, "#4f9a63");
-    box(h.x - 6, h.y - 3, 4, 3, "#6fb878");
-    box(h.x + 2, h.y - 5, 4, 3, "#6fb878");
-    box(h.x - 1, h.y - 10, 2, 3, "#d8d0f0");
+    if (h.kind === "mushroom") {
+      box(h.x - 1, h.y - 7, 3, 7, "#d8d0f0");
+      box(h.x - 6, h.y - 11, 12, 5, "#8fa8e0");
+      box(h.x - 4, h.y - 13, 8, 3, "#c6d4ff");
+    } else if (h.kind === "glowgrass") {
+      ctx.globalAlpha = .5 + .4 * Math.sin(gameTime * 4 + h.x);
+      box(h.x - 7, h.y - 11, 14, 11, "#7bd6a8");
+      ctx.globalAlpha = 1;
+      box(h.x - 2, h.y - 15, 4, 6, "#c8ffe6");
+    } else {
+      box(h.x - 2, h.y - 6, 4, 8, "#4f9a63");
+      box(h.x - 6, h.y - 3, 4, 3, "#6fb878");
+      box(h.x + 2, h.y - 5, 4, 3, "#6fb878");
+      box(h.x - 1, h.y - 10, 2, 3, "#d8d0f0");
+    }
   }
   function drawCorpse(c) {
     ctx.globalAlpha = .55;
@@ -270,7 +339,11 @@
     for (const d of decor) {
       if (d.type === "fire") drawFire(d.x, d.y);
       if (d.type === "oak") drawOak(d.x, d.y);
+      if (d.type === "campfire") drawCampfire(d.x, d.y);
+      if (d.type === "tent") drawTent(d.x, d.y);
+      if (d.type === "domainStone" && !P.flags.domainBuilt) drawDomainStone(d.x, d.y);
     }
+    if (P.flags.domainBuilt) drawDomain(DOMAIN.x - 33, DOMAIN.y - 62);
     for (const h of P.herbs) if (!P.interactedHerbs[h.id]) drawHerb(h);
     for (const c of P.corpses) drawCorpse(c);
 
@@ -284,7 +357,7 @@
       if (n.role === "hostile") { ctx.fillStyle = "#888"; ctx.fillText("[灰ID]", n.x, n.y - 53); }
     }
     for (const e of P.enemies) {
-      const sp = e.type === "cori" ? "mage" : "villager_m";
+      const sp = (e.type === "cori" || e.type === "leader") ? "mage" : "villager_m";
       drawSprite(sp, e.x, e.y, e.dir, 0.5, true);
       drawBar(e.x - 11, e.y - 40, 22, 3, e.hp / e.maxHp, "#d9536a");
       ctx.font = "9px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#f0a0a0";
@@ -381,6 +454,12 @@
   tap("tbBag",  toggleInv);
   tap("tbSave", () => { if (P.started) save(); });
   tap("tbLoad", () => { if (P.started) load(); });
+
+  /* 背包关闭：右上角 ✕，或点空白处 */
+  const invClose = $("invClose");
+  invClose.addEventListener("click", e => { e.preventDefault(); closeInv(); });
+  invClose.addEventListener("touchstart", e => { e.preventDefault(); closeInv(); }, { passive: false });
+  $("inventory").addEventListener("click", e => { if (e.target.id === "inventory") closeInv(); });
   $("dialogue").addEventListener("touchstart", e => {
     e.preventDefault();
     if (dialogueOpen && !choiceOpen) advanceScript();
@@ -404,8 +483,10 @@
       if (Math.abs(dx) > Math.abs(dy)) P.dir = dx > 0 ? 1 : 3;
       else P.dir = dy > 0 ? 0 : 2;
       const sp = 108 * dt;
-      // 未开放区域空气墙：村庄以南、沼泽以西暂时封住，避免走进无内容区卡死
-      const limitBottom = 41 * T, limitLeft = 22 * T;
+      // 未开放区域空气墙：村庄以南、沼泽以西暂时封住；走出过沼泽后解锁西南
+      const unlocked = P.flags.swampUnlocked;
+      const limitBottom = unlocked ? 54 * T : 41 * T;
+      const limitLeft = unlocked ? 2 * T : 22 * T;
       let nx = clamp(P.x + dx * sp, 16, PW - 16), ny = clamp(P.y + dy * sp, 16, PH - 16);
       if (ny > limitBottom && P.y <= limitBottom) {
         ny = limitBottom;
@@ -472,7 +553,8 @@
     if (idx >= 0) P.enemies.splice(idx, 1);
     // 自动掉落并自动拾取：击杀瞬间物品直接进背包
     const drops = e.type === "cori" ? ["robe", "potion", "badge"] :
-                  (e.type === "official" ? ["potion", "badge", "silver"] : ["potion", "silver"]);
+                  (e.type === "official" ? ["potion", "badge", "silver"] :
+                  (e.type === "leader" ? ["potion"] : (e.type === "archer" ? ["arrow"] : ["potion", "silver"])));
     drops.forEach(addItem);
     if (!P.quests.q1) P.quests.q1 = { id: "q1", done: false, objectives: {} };
     P.quests.q1.objectives.loot = true;
@@ -481,10 +563,16 @@
     notice("自动拾取：" + drops.map(i => S.items[i].name).join("、"));
     // 尸体保留，留一点银币当翻找彩蛋
     P.corpses.push({ x: e.x, y: e.y, color: e.color, type: e.type, looted: false, items: ["silver"] });
-    const xp = e.type === "cori" ? 23.2 : (e.type === "official" ? 158 : 11.6);
+    const xp = e.type === "cori" ? 23.2 :
+               (e.type === "leader" ? 120 :
+               (e.type === "archer" ? 80 :
+               (e.type === "official" ? 158 : 11.6)));
     gainXp(xp);
     float("经验+" + xp, e.x, e.y - 48, "#c9a227");
-    if (P.enemies.length === 0 && P.flags.fightStarted && !P.flags.afterFight) {
+    if (P.enemies.length === 0 && P.flags.hunterFight && !P.flags.hunterFightDone) {
+      P.flags.hunterFightDone = true;
+      queueScript("hunterKilled");
+    } else if (P.enemies.length === 0 && P.flags.fightStarted && !P.flags.afterFight) {
       P.flags.afterFight = true;
       runScript("afterFight");
     }
@@ -595,20 +683,60 @@
   }
 
   function interact() {
+    // 篝火旁使用传送符石（第10章）
+    if (P.quests.q5 && P.quests.q5.done && !P.flags.teleported &&
+        Math.hypot(P.x - CAMP.x, P.y - (CAMP.y - 30)) < 80) {
+      runScript("teleport");
+      setTimeout(doTeleport, 1500);
+      return;
+    }
+    // 领地石台（第11章）
+    if (P.flags.swampOut && !P.flags.domainBuilt && Math.hypot(P.x - DOMAIN.x, P.y - DOMAIN.y) < 80) {
+      P.flags.domainBuilt = true;
+      runScript("buildDomain");
+      return;
+    }
     const h = nearest(P.herbs.filter(x => !P.interactedHerbs[x.id]), 44);
     if (h) {
       P.interactedHerbs[h.id] = true;
-      addItem("grass"); runScript("herbPick"); return;
+      const kind = h.kind || "grass";
+      const known = !!P.plantKinds[kind];
+      addItem(kind);
+      P.plantKinds[kind] = true;
+      if (P.quests.q3) P.quests.q3.objectives.collect = Object.keys(P.plantKinds).length;
+      const first = !P.quests.q2 || !P.quests.q2.objectives.herb;
+      runScript(first ? "herbPick" : "herbPickMore");
+      if (known && P.quests.q3 && !P.quests.q3.done) {
+        setTimeout(() => notice("这种植物图鉴里已经有了，去拔长得不一样的（" +
+          Object.keys(P.plantKinds).length + "/3）"), 900);
+      }
+      return;
     }
     const n = npcs.filter(x => !x.dead).sort((a, b) => dist(P, a) - dist(P, b))[0];
     if (n && dist(P, n) < 52) {
       if (n.name === "老约翰") {
-        if (!P.flags.johnTalk) { P.flags.johnTalk = true; runScript("villageEnter"); }
-        else say("老约翰", "魔女大人……小的、小的什么都不知道……");
+        if (!P.flags.villageEntered) {
+          P.flags.villageEntered = true;
+          markObj("q2", "enter", true);
+          runScript("villageEnter");
+        } else say("老约翰", "魔女大人……小的、小的什么都不知道……");
       } else say(n.name, n.type === "villager" ? "（惊恐地看着你）" : "……");
       return;
     }
     notice("附近没有可交互的东西");
+  }
+
+  /* 传送符石：跌进黑泥沼泽 */
+  function doTeleport() {
+    P.x = SWAMP.x; P.y = SWAMP.y;
+    P.flags.teleported = true;
+    for (let i = 0; i < 26; i++) {
+      P.parts.push({ x: P.x + (Math.random() - .5) * 50, y: P.y + (Math.random() - .5) * 40,
+        vx: (Math.random() - .5) * 90, vy: (Math.random() - .5) * 90, life: 34, s: 3,
+        c: i % 2 ? "#7bd6a8" : "#4f9a78" });
+    }
+    float("传送成功：黑泥沼泽", P.x, P.y - 46, "#a9e6ff");
+    notice("黑泥沼泽：每秒流失生命，往北上岸！");
   }
 
   function loot() {
@@ -651,10 +779,17 @@
   /* ---------------- 脚本播放器 ---------------- */
   function runScript(key) {
     if (!S.scripts[key]) return;
+    // 正在播别的剧情（比如夜里的银月彩蛋）？排队，绝不半路顶掉主线
+    if (dialogueOpen || scriptWaiting || scriptQueue.length || choiceOpen) {
+      pendingScripts.push(key); return;
+    }
     scriptQueue = S.scripts[key].slice();
     scriptWaiting = false;
     stepScript();
   }
+
+  /* 排队播下一段，等当前对话结束 */
+  function queueScript(key) { pendingScripts.push(key); }
 
   function stepScript() {
     if (scriptWaiting || !scriptQueue.length) { if (!scriptQueue.length) { dialogueOpen = false; hideDialogue(); } return; }
@@ -665,11 +800,23 @@
       case "narr": say("旁白", c.text); wait = true; break;
       case "choice": showChoices(c.options); wait = true; break;
       case "obj": markObj(c.quest, c.id, c.done !== false); break;
+      case "goto":
+        if (S.scripts[c.key]) { scriptQueue = S.scripts[c.key].slice(); }
+        break;
       case "spawn": {
         const dx = (c.x - 400), dy = (c.y - 200);
         spawnEnemy(c.type, ARENA.x + dx, ARENA.y + dy);
         break;
       }
+      case "spawnAt":
+        spawnEnemy(c.type, c.tx * T + 16, c.ty * T + 20);
+        break;
+      case "stat":
+        if (c.atk) P.atk += c.atk;
+        if (c.maxMp) { P.maxMp += c.maxMp; P.mp = P.maxMp; }
+        if (c.maxHp) { P.maxHp += c.maxHp; P.hp = P.maxHp; }
+        updateHUD();
+        break;
       case "flag": P.flags[c.key] = c.value; break;
       case "reward":
         if (c.xp) gainXp(c.xp);
@@ -677,7 +824,7 @@
         if (c.silver) addItem("silver");
         if (c.skills) c.skills.forEach(sk => { if (!P.skills.includes(sk)) P.skills.push(sk); });
         break;
-      case "end": if (P.quests[c.quest]) P.quests[c.quest].done = true; break;
+      case "end": if (P.quests[c.quest]) P.quests[c.quest].done = true; updateHUD(); break;
       case "fade":
         scriptWaiting = true;
         $("fade").style.opacity = c.out ? "1" : "0";
@@ -708,9 +855,10 @@
       const b = document.createElement("div");
       b.className = "choice"; b.textContent = o.label;
       b.onclick = () => {
-        box.innerHTML = ""; box.style.display = "none"; choiceOpen = false;
+        box.innerHTML = ""; box.style.display = "none";
+        choiceOpen = false; scriptWaiting = false; scriptQueue = [];
         hideDialogue(); dialogueOpen = false;
-        if (o.goto) runScript(o.goto); else { scriptWaiting = false; stepScript(); }
+        if (o.goto) runScript(o.goto); else stepScript();
       };
       box.appendChild(b);
     });
@@ -719,8 +867,31 @@
 
   function markObj(qid, oid, val) {
     if (!P.quests[qid]) P.quests[qid] = { id: qid, done: false, objectives: {} };
-    P.quests[qid].objectives[oid] = !!val;
+    P.quests[qid].objectives[oid] = val === true ? true : val;
     updateHUD();
+  }
+
+  /* 章节推进：图鉴任务靠“采集 3 种植物”自动完成 */
+  function checkProgress() {
+    if (dialogueOpen || scriptWaiting || choiceOpen || scriptQueue.length || pendingScripts.length) return;
+    if (P.quests.q2 && !P.quests.q2.done) {
+      const o = P.quests.q2.objectives;
+      if (o.enter && o.herb) {
+        P.quests.q2.done = true;
+        updateHUD();
+        queueScript("q3Start");
+        return;
+      }
+    }
+    if (P.quests.q3 && !P.quests.q3.done) {
+      const n = Object.keys(P.plantKinds || {}).length;
+      if (n >= 3) {
+        P.quests.q3.done = true;
+        P.flags.q3Done = true;
+        updateHUD();
+        queueScript("q3Done");
+      }
+    }
   }
 
   /* ---------------- HUD / 存档 ---------------- */
@@ -733,12 +904,25 @@
     $("xpbar").style.width = (P.xp / (P.level * 200) * 100) + "%";
     $("xptext").textContent = Math.floor(P.xp) + "/" + (P.level * 200);
     $("fearline").textContent = "恐惧值 " + P.fear + " · " + (P.wanted ? "通缉中" : "平民 " + npcs.filter(n => !n.dead && n.type === "villager").length + " 在世");
-    const q = S.quests.find(x => !P.quests[x.id] || !P.quests[x.id].done);
+    const dl = $("domainline");
+    if (dl) {
+      if (P.flags.domainBuilt) { dl.hidden = false; dl.textContent = "领地 Lv.1 · 护盾 100100 · 繁荣 50"; }
+      else dl.hidden = true;
+    }
+    // 任务栏显示「进度最靠后之后的第一条未完成任务」，避免卡在已跳过的旧任务上
+    let lastDone = -1;
+    S.quests.forEach((x, i) => { if (P.quests[x.id] && P.quests[x.id].done) lastDone = i; });
+    const q = S.quests.find((x, i) => i > lastDone && !(P.quests[x.id] && P.quests[x.id].done));
     if (q) {
-      $("qtitle").textContent = q.title;
+      const st = P.quests[q.id] ? P.quests[q.id].objectives : {};
+      $("qtitle").textContent = "第" + q.chapter + "章 · " + q.title;
       $("qbody").innerHTML = q.objectives.map(o => {
-        const done = P.quests[q.id] && P.quests[q.id].objectives[o.id];
-        return '<div class="obj ' + (done ? 'done' : '') + '">' + (done ? '✓ ' : '□ ') + o.text + '</div>';
+        let done, label = o.text;
+        if (o.need) {
+          const n = Math.min(o.need, st[o.id] || 0);
+          done = n >= o.need; label += "（" + n + "/" + o.need + "）";
+        } else done = !!st[o.id];
+        return '<div class="obj ' + (done ? 'done' : '') + '">' + (done ? '✓ ' : '□ ') + label + '</div>';
       }).join("");
     } else { $("qtitle").textContent = "当前无任务"; $("qbody").textContent = "自由探索中。试试拔草、打怪、翻尸。"; }
     const h = Math.floor(P.mins / 60), m = Math.floor(P.mins % 60);
@@ -761,9 +945,11 @@
 
   function toggleInv() {
     const el = $("inventory");
-    el.style.display = el.style.display === "flex" ? "none" : "flex";
-    if (el.style.display === "flex") renderInv();
+    if (el.style.display === "flex") { el.style.display = "none"; return; }
+    el.style.display = "flex";
+    renderInv();
   }
+  function closeInv() { $("inventory").style.display = "none"; }
   function renderInv() {
     const g = $("invgrid"); g.innerHTML = "";
     if (!P.inv.length) { g.innerHTML = '<div style="grid-column:1/-1;color:#8f83a8;font-size:13px">背包是空的。去翻找尸体或拔草吧。</div>'; return; }
@@ -784,7 +970,8 @@
         name: P.name, x: P.x, y: P.y, level: P.level, xp: P.xp, hp: P.hp, mp: P.mp,
         fear: P.fear, wanted: P.wanted, wantedSpawned: P.wantedSpawned, day: P.day, mins: P.mins,
         inv: P.inv, identified: P.identified, skills: P.skills, flags: P.flags, quests: P.quests,
-        corpses: P.corpses, herbs: P.interactedHerbs, moonDone: P.moonDone
+        corpses: P.corpses, herbs: P.interactedHerbs, moonDone: P.moonDone,
+        plantKinds: P.plantKinds
       };
       localStorage.setItem("eldoria_save", JSON.stringify(d));
       notice("已存档（按 R 读档可回到这里）");
@@ -798,9 +985,15 @@
       Object.assign(P, { name: d.name, x: d.x, y: d.y, level: d.level, xp: d.xp, hp: d.hp, mp: d.mp,
         fear: d.fear, wanted: d.wanted, wantedSpawned: d.wantedSpawned, day: d.day, mins: d.mins,
         inv: d.inv, identified: d.identified || {}, skills: d.skills, flags: d.flags, quests: d.quests,
-        corpses: d.corpses || [], interactedHerbs: d.herbs || {}, moonDone: d.moonDone });
+        corpses: d.corpses || [], interactedHerbs: d.herbs || {}, moonDone: d.moonDone,
+        plantKinds: d.plantKinds || {} });
       P.enemies = []; P.shots = []; P.parts = []; P.floats = [];
-      if (P.flags.fightStarted && !P.flags.afterFight) spawnEnemy("cori", ARENA.x, ARENA.y + 6);
+      if (P.flags.hunterFight && !P.flags.hunterFightDone) {
+        spawnEnemy("leader", 50 * T + 16, 22 * T + 20);
+        spawnEnemy("archer", 53 * T + 16, 26 * T + 20);
+      } else if (P.flags.fightStarted && !P.flags.afterFight) {
+        spawnEnemy("cori", ARENA.x, ARENA.y + 6);
+      }
       P.hp = P.maxHp;
       notice("已读档");
       updateHUD();
@@ -823,10 +1016,28 @@
       if (!P.moonDone && (P.mins > 20 * 60 || P.mins < 6 * 60)) {
         P.moonDone = true; runScript("silverMoon");
       }
-      if (!P.flags.villageTriggered && P.y > 27 * T) {
-        P.flags.villageTriggered = true;
-        if (!P.flags.johnTalk) runScript("villageEnter");
+      // 排队中的剧情：等当前对话播完再接着播
+      if (pendingScripts.length && !dialogueOpen && !scriptWaiting && !choiceOpen && !scriptQueue.length) {
+        runScript(pendingScripts.shift());
       }
+      // 走进村庄：触发第4章 NPC 视角过场
+      if (!P.flags.villageEntered && P.y > 27 * T) {
+        P.flags.villageEntered = true;
+        markObj("q2", "enter", true);
+        runScript("villageEnter");
+      }
+      // 走进猎巫人营地（需先完成图鉴）
+      if (P.flags.q3Done && !P.flags.hunterMet && !dialogueOpen &&
+          Math.hypot(P.x - CAMP.x, P.y - CAMP.y) < 96) {
+        P.flags.hunterMet = true;
+        runScript("hunterCamp");
+      }
+      // 走出黑泥沼泽
+      if (P.flags.teleported && !P.flags.swampOut && !dialogueOpen && P.y < 38 * T) {
+        P.flags.swampOut = true; P.flags.swampUnlocked = true;
+        runScript("swampOut");
+      }
+      checkProgress();
       updateHUD();
     }
     draw();
@@ -871,6 +1082,9 @@
     installBtn.addEventListener("click", doInstall);
     installBtn.addEventListener("touchstart", e => { e.preventDefault(); doInstall(e); }, { passive: false });
   }
+
+  /* 调试钩子：控制台里 __DBG.P / __DBG.runScript("q3Start") 方便本地排错 */
+  window.__DBG = { P, runScript, queueScript, markObj, doTeleport, spawnEnemy, damageEnemy, solidAt, genMap, S };
 
   genMap();
   requestAnimationFrame(loop);
