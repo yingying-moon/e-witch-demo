@@ -1,7 +1,7 @@
 /* ============================================================
-   《艾尔德兰：不灭之月》 剧情脚本 · 前11章试玩版
-   数据来源：《灾厄女巫？我不是善良玩家吗！》前11章
-   本文件只放剧情数据，游戏逻辑在 game.js
+   《艾尔德兰：不灭之月》 剧情脚本 · 全剧情版（第1-101章）
+   数据来源：《灾厄女巫？我不是善良玩家吗！》前100章 + 原创终章
+   原作第100章断更，终章按"金穗月30日献祭仪式"线索原创收尾
    修改对白 / 任务目标 / 奖励，只改这个文件即可
    ============================================================ */
 
@@ -9,29 +9,36 @@ window.STORY = {
 
   meta: {
     title: "艾尔德兰：不灭之月",
-    subtitle: "灾厄女巫 · 前11章试玩",
+    subtitle: "灾厄女巫 · 全剧情版",
     defaultName: "巫尧",
-    version: "0.2"
+    version: "1.0"
   },
 
   /* ---------- 物品图鉴 ---------- */
   items: {
     silver:    { name: "银币",           icon: "◉", desc: "艾尔德兰通用货币。内测礼包送了100枚，但你应该先去翻尸体。" },
     robe:      { name: "破损的学徒法袍", icon: "▤", desc: "垃圾不要。" },
-    dagger:    { name: "精钢匕首",       icon: "†", desc: "物理攻击+8 / 敏捷+2，造成弱点伤害时必定暴击。可你已经玩腻搏斗游戏了。" },
+    dagger:    { name: "精钢匕首",       icon: "†", desc: "物理攻击+8 / 敏捷+2，造成弱点伤害时必定暴击。" },
     potion:    { name: "劣质药水",       icon: "◍", desc: "恢复20点生命。浑浊的绿色液体里还飘着没化开的沉淀物。" },
     badge:     { name: "猎巫人徽章",     icon: "✦", desc: "铜质圆徽，浮雕着交叉的火炬与锁链。背面刻着模糊的编号。" },
-    core:      { name: "领地核心",       icon: "◆", desc: "任务奖励。建领地用的。放下来，就能长出一座小屋。" },
+    core:      { name: "领地核心",       icon: "◆", desc: "建领地用的。放下来，就能长出一座小屋。" },
     seed:      { name: "魔法种子",       icon: "❀", desc: "内测礼包里的东西，种下去会怎样谁也不知道。" },
     grass:     { name: "风语草",         icon: "❧", desc: "叶片上的露珠在双月之下泛着微光。" },
     mushroom:  { name: "月光菇",         icon: "♣", desc: "只在夜里发亮的路边小东西。" },
     glowgrass: { name: "荧尾草",         icon: "❉", desc: "叶尖会在夜里拖出淡绿色的尾迹，惊起几只荧光飞虫。" },
-    bow:       { name: "封魔弩",         icon: "⌁", desc: "物理攻击+15，对魔法生物伤害+10%，需配合特制箭矢。" },
+    bow:       { name: "封魔弩",         icon: "⌁", desc: "物理攻击+15，对魔法生物伤害+10%。" },
     arrow:     { name: "封魔箭",         icon: "⌇", desc: "有30%概率破坏魔力环流。只剩两支了。" },
-    key:       { name: "传送符石",       icon: "◈", desc: "史诗道具。5000公里以内，1%几率撞上空间乱流。别乱用。" }
+    key:       { name: "传送符石",       icon: "◈", desc: "史诗道具。5000公里以内，1%几率撞上空间乱流。已经撞过了。" },
+    core2:     { name: "魔核",           icon: "●", desc: "浊化生物的核心。回蓝与领地升级的通用材料，地精商行高价回收。" },
+    nivia:     { name: "尼维亚之石",     icon: "◈", desc: "史诗。净化产物，估价单颗18万金币。法阵、附魔、符文、魔药通用。" },
+    note:      { name: "巫之笔记",       icon: "▢", desc: "史诗。月茧随信附上的东西。扉页只有一句话：别相信月亮。" },
+    moonMark:  { name: "月光烙印",       icon: "☾", desc: "西尔维亚留下的印记。师徒名分，就此定下。" },
+    dust:      { name: "抑魔粉尘",       icon: "✳", desc: "撒出后30分钟内所有法术失效——对谁都一样。达里安的手笔。" },
+    token:     { name: "塔主凭证",       icon: "✚", desc: "星辰之塔塔主的身份凭证。现在它是你的了。" },
+    pearl:     { name: "海洋之心碎晶",   icon: "❖", desc: "史诗。归墟潮汐：半径20米无差别碾压。你没舍得用。" }
   },
 
-  /* ---------- 角色定义 ---------- */
+  /* ---------- 角色定义（敌人均可被攻击） ---------- */
   npcs: {
     cori:    { name: "法师学徒 · 科里", role: "hostile",  hp: 45,  color: "#ece8f5", tag: "灰ID" },
     soldier: { name: "普通士兵",        role: "hostile",  hp: 28,  color: "#9c8560", tag: "白ID" },
@@ -39,10 +46,23 @@ window.STORY = {
     archer:  { name: "猎魔人 · 艾登",   role: "hostile",  hp: 55,  color: "#9c8560", tag: "白ID" },
     john:    { name: "村长 · 老约翰",   role: "villager", hp: 30,  color: "#8a7965", tag: "村民" },
     villager:{ name: "灰烬村村民",      role: "villager", hp: 25,  color: "#a3937c", tag: "村民" },
-    mulberry:{ name: "多莉大婶",        role: "villager", hp: 25,  color: "#c08fa0", tag: "村民" }
+    mulberry:{ name: "多莉大婶",        role: "villager", hp: 25,  color: "#c08fa0", tag: "村民" },
+    /* 第12章起的新敌人 */
+    wolf:    { name: "浊化森林狼",      role: "hostile",  hp: 200, atk: 7,  tag: "精英" },
+    owl:     { name: "浊化猫头鹰",      role: "hostile",  hp: 400, atk: 9,  tag: "精英" },
+    evan:    { name: "法师 · 埃文",     role: "hostile",  hp: 180, atk: 8,  tag: "灰ID" },
+    giles:   { name: "法师 · 贾尔斯",   role: "hostile",  hp: 220, atk: 9,  tag: "灰ID" },
+    mody:    { name: "法师 · 莫迪",     role: "hostile",  hp: 160, atk: 8,  tag: "灰ID" },
+    oum:     { name: "镇长 · 欧姆",     role: "hostile",  hp: 140, atk: 8,  tag: "灰ID" },
+    mageR:   { name: "红袍法师",        role: "hostile",  hp: 90,  atk: 7,  tag: "白ID" },
+    mageB:   { name: "蓝袍法师",        role: "hostile",  hp: 110, atk: 8,  tag: "白ID" },
+    esther:  { name: "塔主 · 埃斯特",   role: "hostile",  hp: 320, atk: 10, tag: "灰ID" },
+    logan:   { name: "骑兵队长 · 洛根", role: "hostile",  hp: 170, atk: 9,  tag: "灰ID" },
+    rider:   { name: "佩瓦镇骑兵",      role: "hostile",  hp: 60,  atk: 6,  tag: "白ID" },
+    sage:    { name: "大贤者 · 奥菲",   role: "hostile",  hp: 680, atk: 12, tag: "BOSS" }
   },
 
-  /* ---------- 任务卡 ---------- */
+  /* ---------- 任务卡（第1-101章） ---------- */
   quests: [
     {
       id: "q0", chapter: 1,
@@ -87,7 +107,7 @@ window.STORY = {
         { id: "collect", text: "采集 3 种不同的植物", need: 3 }
       ],
       reward: { xp: 40 },
-      note: "十个分类图鉴：植物、动物、矿物、法阵、炼金、魔药、法术、美食、装备、种族。全都没有条目总数。"
+      note: "十个分类图鉴：植物、动物、矿物、法阵、炼金、魔药、法术、美食、装备、种族。"
     },
     {
       id: "q4", chapter: 7,
@@ -130,25 +150,109 @@ window.STORY = {
       ],
       reward: { xp: 100 },
       note: "一座小屋凭空出现在空地上，木墙散发出特有的清香。"
+    },
+    /* ===== 第12-29章：净化者与地精商会 ===== */
+    {
+      id: "q8", chapter: 12,
+      title: "净化者",
+      desc: "领地北边就是月光森林。浊化生物在里面越养越肥。",
+      objectives: [
+        { id: "purge", text: "净化浊化森林狼（HP 200，弱点头部）" },
+        { id: "weave", text: "跟地精商人学自创法术" },
+        { id: "owl",   text: "净化浊化猫头鹰（HP 400，当心音波尖啸）" }
+      ],
+      reward: { xp: 400, items: ["nivia"] },
+      note: "【尼维亚之石（史诗）】估价单颗 18 万金币。法阵、附魔、符文、魔药通用。"
+    },
+    /* ===== 第30-38章：番草村来的医师 ===== */
+    {
+      id: "q9", chapter: 30,
+      title: "番草村来的医师",
+      desc: "青河镇的药草铺里，有位咳个不停的年轻医师。",
+      objectives: [
+        { id: "meet", text: "遇见医师 · 贝尼塔（往东走，青河镇）" },
+        { id: "heal", text: "治好她的咳疾（靠近后按 E）" }
+      ],
+      reward: { xp: 150, skills: ["回春术"] },
+      note: "「我有个朋友……她也是这样的光。她叫希尔娜。」"
+    },
+    /* ===== 第39-49章：青河镇之变 ===== */
+    {
+      id: "q10", chapter: 39,
+      title: "青河镇之变",
+      desc: "法师协会的人来了。水火相遇，会蒸汽爆炸。",
+      objectives: [
+        { id: "trio",   text: "反杀法师三人组（埃文/贾尔斯/莫迪）" },
+        { id: "letter", text: "搜查月茧的来信" },
+        { id: "oum",    text: "终结镇长欧姆" }
+      ],
+      reward: { xp: 500, items: ["note"] },
+      note: "【巫之笔记（史诗）】扉页只有一句话：别相信月亮。"
+    },
+    /* ===== 第50-60章：精灵导师 ===== */
+    {
+      id: "q11", chapter: 54,
+      title: "精灵导师",
+      desc: "月圆之夜，歪脖子橡树底下多了一个尖耳朵的影子。",
+      objectives: [
+        { id: "sylvia", text: "在歪脖子橡树下见西尔维亚" }
+      ],
+      reward: { xp: 300, items: ["moonMark"] },
+      note: "「我要全部抢回来。」——「这句话，我等你说了八百年。」"
+    },
+    /* ===== 第61-82章：领地建设期 ===== */
+    {
+      id: "q12", chapter: 61,
+      title: "领地稳固",
+      desc: "升级领地需要魔核×3。而升级期间——护盾失效。",
+      objectives: [
+        { id: "upgrade", text: "收集魔核×3 并升级领地到 Lv.2（石台按 E）" },
+        { id: "siege",   text: "守住护盾失效的领地（两波攻势）" },
+        { id: "well",    text: "月井落成" }
+      ],
+      reward: { xp: 1000 },
+      note: "【月井】储能 12000。辉月充能 7/小时，银月 10，双月同辉 15。"
+    },
+    /* ===== 第83-95章：肯恩领阴谋 ===== */
+    {
+      id: "q13", chapter: 83,
+      title: "肯恩领",
+      desc: "契索城的酒馆里，有个爱撒谎的家伙在等人救。",
+      objectives: [
+        { id: "dariian", text: "在契索城见到达里安（往东南走）" },
+        { id: "inn",     text: "八法师酒馆之战（用抑魔粉尘）" },
+        { id: "esther",  text: "拿到塔主凭证" }
+      ],
+      reward: { xp: 1200, items: ["token", "pearl"] },
+      note: "金穗月30日，大贤者会议正式通知星辰之塔执行：肯恩领全域献祭。"
+    },
+    /* ===== 第96-100章：扩张 ===== */
+    {
+      id: "q14", chapter: 96,
+      title: "扩张",
+      desc: "佩瓦镇的先遣骑兵正在逼近灰烬村。",
+      objectives: [
+        { id: "riders", text: "击溃佩瓦镇先遣骑兵（村口土路）" }
+      ],
+      reward: { xp: 800 },
+      note: "藤蔓从泥土里炸出来，把骑兵连人带马捆成一串粽子。"
+    },
+    /* ===== 第101章：原创终章 ===== */
+    {
+      id: "q15", chapter: 101,
+      title: "终章：不灭之月",
+      desc: "星辰之塔的大厅里，法阵底下刻着肯恩领二十七万个名字。",
+      objectives: [
+        { id: "tower", text: "登上星辰之塔（东北方塔门，按 E）" },
+        { id: "sage",  text: "粉碎献祭仪式（BOSS：大贤者 · 奥菲）" }
+      ],
+      reward: { xp: 2000 },
+      note: "「我来抢东西的。你们协会，抢了我很多同类。」"
     }
   ],
 
-  /* ---------- 剧情脚本 ----------
-     指令类型：
-       say     对白      {t:"say", who:"名字", text:"内容"}
-       narr    旁白      {t:"narr", text:"内容"}
-       choice  选项      {t:"choice", options:[{label:"", goto:"脚本key"}]}
-       goto    跳转      {t:"goto", key:"脚本key"}
-       obj     任务进度  {t:"obj", quest:"q0", id:"escape", done:true}
-       spawn   生成敌人  {t:"spawn", type:"cori", x:320, y:150}   （相对刑场中心）
-       spawnAt 定坐标    {t:"spawnAt", type:"leader", tx:50, ty:23}（绝对格子）
-       stat    属性成长  {t:"stat", atk:1, maxMp:2, maxHp:20}
-       flag    标记      {t:"flag", key:"k", value:true}
-       reward  奖励      {t:"reward", xp:200, items:[], silver:20}
-       end     结束任务  {t:"end", quest:"q0"}
-       fade    黑屏切换  {t:"fade", out:true / in:true}
-       emote   NPC表情   {t:"emote", npc:"john", text:"恐慌"}
-  */
+  /* ---------- 剧情脚本指令 ----------
+     say/narr/choice/goto/obj/spawn/spawnAt/stat/flag/reward/end/fade/emote */
 
   scripts: {
 
@@ -204,7 +308,6 @@ window.STORY = {
       { t:"obj",  quest:"q2", id:"enter", done:true }
     ],
 
-    /* 引诱玩家施暴（触发恐惧值系统） */
     scareVillager: [
       { t:"say",  who:"老约翰", text:"魔、魔女大人……小的什么都不知道！" },
       { t:"narr", text:"【禁止恐吓平民】警告已记录。当前恐惧值上升。" },
@@ -350,9 +453,273 @@ window.STORY = {
       { t:"say",  who:"巫尧", text:"……就这？家具呢？" },
       { t:"obj",  quest:"q7", id:"build", done:true },
       { t:"end",  quest:"q7" },
-      { t:"say",  who:"系统", text:"——当前试玩章节到此结束（第 1-11 章）——" },
-      { t:"narr", text:"领地经营、元素编织、完整百章主线，敬请期待。" },
-      { t:"narr", text:"风从沼泽那边吹来。远处，灰烬村的灯火已经熄了。" }
+      { t:"say",  who:"系统", text:"领地 Lv.1 已建立。北边就是月光森林——浊化生物在里面越养越肥。" },
+      { t:"say",  who:"系统", text:"新任务：净化者。目标：北上，净化浊化生物。" }
+    ],
+
+    /* ===== 第12章：净化者 ===== */
+    q8Start: [
+      { t:"say",  who:"系统", text:"新任务：净化者。目标：北上进入月光森林深处。" },
+      { t:"narr", text:"领地北边是一片黑压压的老林子。地图上写着：月光森林，浊化区域。" },
+      { t:"narr", text:"白天，浊化怪物更多、更狂暴。你带了三瓶劣质药水，觉得够用。" }
+    ],
+
+    wolfIntro: [
+      { t:"narr", text:"灌木丛哗啦炸开。一头狼从阴影里撞出来——双倍的体格，眼睛是不正常的浊紫色。" },
+      { t:"say",  who:"系统", text:"【浊化森林狼】HP 200。弱点：头部。击中头部伤害+30%。经验丰厚，掉落：魔核。" },
+      { t:"say",  who:"巫尧", text:"（ID是灰色的。精英怪。）行，开图鉴。" },
+      { t:"spawnAt", type:"wolf", tx:36, ty:10 },
+      { t:"flag", key:"wolfFight", value:true }
+    ],
+
+    merchantsCome: [
+      { t:"narr", text:"狼倒下的地方，一颗滚烫的魔核弹了出来，叮的一声飞进背包。" },
+      { t:"obj",  quest:"q8", id:"purge", done:true },
+      { t:"narr", text:"两个绿色的小个子从树后转出来。手里的算盘打得噼啪响。" },
+      { t:"say",  who:"铁锤", text:"尊、尊敬的魔女大人！托帕商行，铁锤！这是我妹妹铜雀！我们是闻着净化的味道来的！" },
+      { t:"say",  who:"铜雀", text:"长话短说：尼维亚之石，净化产物，估价单颗十八万金币。您以后净化的东西，我们全包。" },
+      { t:"say",  who:"铁锤", text:"第一笔交易：我们教您自创法术，换日后魔核的独家收购权。赚的是您，冒险的也是您。" },
+      { t:"say",  who:"系统", text:"【元素编织（专精）已解锁】【火流星】自创成功！" },
+      { t:"say",  who:"系统", text:"【火流星】伤害提升至魔力×3，命中后溅射周围敌人（60%伤害）。火球术按 J 施放，已自动升级。" },
+      { t:"reward", skills:["火流星"], xp:300 },
+      { t:"flag", key:"weaveLearned", value:true },
+      { t:"obj",  quest:"q8", id:"weave", done:true },
+      { t:"say",  who:"巫尧", text:"火流星。名字土，但好用。" },
+      { t:"narr", text:"话音未落，树冠上方传来一声尖啸——浊化猫头鹰带着狼群扑下来了！" },
+      { t:"say",  who:"系统", text:"怪物潮来袭：【浊化猫头鹰】HP 400 + 浊化森林狼×2。当心音波尖啸。" },
+      { t:"spawnAt", type:"owl",  tx:40, ty:7 },
+      { t:"spawnAt", type:"wolf", tx:44, ty:10 },
+      { t:"spawnAt", type:"wolf", tx:33, ty:9 },
+      { t:"flag", key:"tideFight", value:true }
+    ],
+
+    q8Done: [
+      { t:"obj",  quest:"q8", id:"owl", done:true },
+      { t:"narr", text:"森林安静下来。魔核和一颗棱面切割的晶石一起滚进背包。" },
+      { t:"say",  who:"系统", text:"获得：【尼维亚之石（史诗）】。净化者任务完成。" },
+      { t:"end",  quest:"q8" },
+      { t:"say",  who:"系统", text:"新任务：番草村来的医师。目标：往东走——青河镇的药草铺里，有位咳嗽的医师。" }
+    ],
+
+    /* ===== 第30-38章：医师 ===== */
+    benitaIntro: [
+      { t:"narr", text:"东边的土路尽头是一座镇子，青石板的缝里长着薄荷。青河镇。" },
+      { t:"narr", text:"药草铺门口，一个年轻女人扶着门框咳嗽，咳得整张脸都白了。" },
+      { t:"say",  who:"贝尼塔", text:"客官……抓药还是看病？（咳）抱歉，老毛病了，一到换季就这样。" },
+      { t:"narr", text:"她头顶的ID是白色的：医师 · 贝尼塔。医术 Lv.9，采药 Lv.9，制药 Lv.8。" },
+      { t:"say",  who:"巫尧", text:"（ID上都写着 Lv.9 了，这算明牌吗？）" },
+      { t:"say",  who:"旁白", text:"你想起法师协会的火刑架，想起那些被烧掉的人。你没告诉她，你也是个「魔女」。" },
+      { t:"obj",  quest:"q9", id:"meet", done:true },
+      { t:"say",  who:"系统", text:"任务更新：治好贝尼塔的咳疾（靠近她按 E）。" }
+    ],
+
+    benitaHeal: [
+      { t:"narr", text:"你抬起手。回春术的绿光像一层薄纱，落在她发烫的额头上。" },
+      { t:"say",  who:"系统", text:"【回春术】自创成功！按 K 或点 ❤ 施放：消耗 15 点魔力，恢复 45 点生命。" },
+      { t:"reward", skills:["回春术"], xp:150 },
+      { t:"say",  who:"贝尼塔", text:"（呼吸骤然顺畅）……您、您是医师？这手法我从没见过！" },
+      { t:"say",  who:"贝尼塔", text:"我有个朋友……她也是这样的光。她叫希尔娜。三年前，法师协会把她绑上了火刑架。" },
+      { t:"say",  who:"巫尧", text:"……我知道那个火刑架。" },
+      { t:"obj",  quest:"q9", id:"heal", done:true },
+      { t:"end",  quest:"q9" },
+      { t:"narr", text:"药草铺的门帘忽然被掀开。三个穿法袍的人走进来，胸口的徽记在灯下泛着银光。" },
+      { t:"goto", key:"q10Start" }
+    ],
+
+    /* ===== 第39-49章：青河镇之变 ===== */
+    q10Start: [
+      { t:"say",  who:"埃文", text:"贤者大人的直觉从不出错。这个镇上，藏着一位「元素亲和者」。" },
+      { t:"say",  who:"贾尔斯", text:"搜。一间一间搜。女人和孩子先锁起来。" },
+      { t:"say",  who:"莫迪", text:"猎巫人的报告说魔女往这个方向来了。两桩生意，一趟做完。" },
+      { t:"say",  who:"巫尧", text:"（正好。省得我挨家挨户找。）" },
+      { t:"say",  who:"系统", text:"战斗：【法师·埃文】【法师·贾尔斯】【法师·莫迪】。提示：水火相遇会蒸汽爆炸——不过你的火球术已经叫火流星了。" },
+      { t:"spawnAt", type:"evan",  tx:62, ty:23 },
+      { t:"spawnAt", type:"giles", tx:66, ty:26 },
+      { t:"spawnAt", type:"mody",  tx:69, ty:23 },
+      { t:"flag", key:"trioFight", value:true },
+      { t:"say",  who:"系统", text:"新任务：青河镇之变。" }
+    ],
+
+    moonLetter: [
+      { t:"narr", text:"三具尸体在药草铺门前冒着烟。蒸汽散去，贝尼塔躲在柜台后面发抖。" },
+      { t:"say",  who:"贝尼塔", text:"您……您真的不是医师。" },
+      { t:"say",  who:"巫尧", text:"职业栏里写的是医师的话，今晚这单就收不了尾款了。" },
+      { t:"narr", text:"搜检尸体时，一只黑色信茧从贾尔斯的袍子里掉出来。月白色封蜡，茧上缠着银线。" },
+      { t:"say",  who:"系统", text:"【月茧】神秘组织的来信。随信附上史诗道具【巫之笔记】与月银木枝条。" },
+      { t:"reward", items:["note"], xp:200 },
+      { t:"obj",  quest:"q10", id:"trio", done:true },
+      { t:"obj",  quest:"q10", id:"letter", done:true },
+      { t:"narr", text:"笔记的扉页只有一句话：别相信月亮。" },
+      { t:"narr", text:"镇长府的方向传来急促的脚步声。欧姆镇长带着卫兵来了——他以为是魔女屠了镇。" },
+      { t:"say",  who:"系统", text:"【镇长 · 欧姆】HP 140。灰色ID。" },
+      { t:"spawnAt", type:"oum", tx:66, ty:30 },
+      { t:"flag", key:"oumFight", value:true }
+    ],
+
+    q10Done: [
+      { t:"obj",  quest:"q10", id:"oum", done:true },
+      { t:"narr", text:"欧姆倒下的时候，手里还攥着给法师协会的求援信。信头写着：恳请星辰之塔测算「肯恩领全域献祭」的可行性。" },
+      { t:"say",  who:"巫尧", text:"献祭？整个肯恩领？" },
+      { t:"say",  who:"系统", text:"镇民推举贝尼塔为新任镇长。她把印章塞回你手里，你又按了回去。" },
+      { t:"end",  quest:"q10" },
+      { t:"say",  who:"系统", text:"新任务：精灵导师。月圆之夜，回歪脖子橡树下看看。" }
+    ],
+
+    /* ===== 第50-60章：精灵导师 ===== */
+    sylviaMeet: [
+      { t:"narr", text:"橡树的影子在月光下淡得几乎透明。树下站着一个尖耳朵的身影，像是已经等了很久。" },
+      { t:"say",  who:"西尔维亚", text:"八百岁了，还是第一次有巫敢在双月底下打呼噜。你的元素，吵得我睡不着。" },
+      { t:"say",  who:"巫尧", text:"你是精灵？" },
+      { t:"say",  who:"西尔维亚", text:"西尔维亚。你的元素之心在哭，孩子——法师协会把准元素领主抽出来，做成法杖里的魔力容器。" },
+      { t:"say",  who:"西尔维亚", text:"那些法杖里关着的，是活着的神。" },
+      { t:"say",  who:"巫尧", text:"……我要全部抢回来。" },
+      { t:"say",  who:"西尔维亚", text:"好。这句话，我等你说了八百年。" },
+      { t:"say",  who:"系统", text:"【月光烙印】已获得。师徒名分就此定下。巫等级晋升：盈月巫。" },
+      { t:"reward", items:["moonMark"], xp:300 },
+      { t:"stat", maxHp:20, maxMp:3 },
+      { t:"obj",  quest:"q11", id:"sylvia", done:true },
+      { t:"end",  quest:"q11" },
+      { t:"say",  who:"系统", text:"新任务：领地稳固。目标：收集魔核×3，在领地石台按 E 升级领地到 Lv.2。" }
+    ],
+
+    /* ===== 第61-82章：领地建设期 ===== */
+    q12Upgrade: [
+      { t:"narr", text:"你把三颗魔核按进领地核心。晶核吞下它们，嗡鸣着拔高。" },
+      { t:"say",  who:"系统", text:"【领地升级：Lv.2】护盾值 1000/1000。繁荣度 80。解锁：居民系统。" },
+      { t:"say",  who:"系统", text:"警告：升级期间——护盾失效。" },
+      { t:"say",  who:"铁锤", text:"尊、尊敬的魔女大人！护盾空了！要不要先……" },
+      { t:"say",  who:"巫尧", text:"要不要什么？" },
+      { t:"say",  who:"铁锤", text:"没什么没什么！祝您武运昌隆！！（抱着算盘跑了）" },
+      { t:"flag", key:"domainLv2", value:true },
+      { t:"obj",  quest:"q12", id:"upgrade", done:true },
+      { t:"narr", text:"法师协会的调查队比预想来得更快。三道红袍的影子出现在领地南边。" },
+      { t:"say",  who:"系统", text:"守城战 · 第一波：红袍法师×3。护盾失效中，领地核心被打掉就完了——就是说你。" },
+      { t:"spawnAt", type:"mageR", tx:14, ty:42 },
+      { t:"spawnAt", type:"mageR", tx:18, ty:43 },
+      { t:"spawnAt", type:"mageR", tx:16, ty:44 },
+      { t:"flag", key:"siege1Fight", value:true }
+    ],
+
+    siegeWave2: [
+      { t:"narr", text:"第一波被烧成了灰。远处，法师协会的第二支小队已经展开阵型——这次有蓝袍。" },
+      { t:"say",  who:"系统", text:"守城战 · 第二波：蓝袍法师×2 + 红袍法师×2。蓝袍：护盾强化，更耐打。" },
+      { t:"spawnAt", type:"mageB", tx:12, ty:41 },
+      { t:"spawnAt", type:"mageB", tx:20, ty:42 },
+      { t:"spawnAt", type:"mageR", tx:15, ty:45 },
+      { t:"spawnAt", type:"mageR", tx:17, ty:45 },
+      { t:"flag", key:"siege2Fight", value:true }
+    ],
+
+    moonWell: [
+      { t:"obj",  quest:"q12", id:"siege", done:true },
+      { t:"narr", text:"战斗结束。铁锤带着地精工程队从地洞里钻出来，像什么都没发生过一样开始挖地基。" },
+      { t:"say",  who:"系统", text:"【月井】落成。八角祭坛造型。储能 12000。辉月充能 7/小时，银月 10，双月同辉 15。" },
+      { t:"say",  who:"系统", text:"【元素炮台】已架设。射程 20 米，间隔 3 秒，最多刻录三种术式。" },
+      { t:"obj",  quest:"q12", id:"well", done:true },
+      { t:"reward", xp:1000 },
+      { t:"end",  quest:"q12" },
+      { t:"say",  who:"系统", text:"新任务：肯恩领。往东南走——契索城的酒馆里，有个爱撒谎的家伙在等人救。" }
+    ],
+
+    /* ===== 第83-95章：肯恩领阴谋 ===== */
+    dariianIntro: [
+      { t:"narr", text:"契索城。圣玛丽酒馆的招牌歪在雨里。一个披着斗篷的年轻人冲你比了个暗号——比错了。" },
+      { t:"say",  who:"达里安", text:"嘘——别看我。我是肯恩家的私生子。也是全肯恩领最会撒谎的人。骗术 Lv.12，撒谎从不脸红。" },
+      { t:"say",  who:"达里安", text:"法师协会在追杀我。因为我偷看了不该看的东西——他们通过了一个仪式。以整个肯恩领全域为献祭对象。" },
+      { t:"say",  who:"达里安", text:"金穗月 30 日，大贤者会议正式通知真理平原的星辰之塔执行。" },
+      { t:"say",  who:"巫尧", text:"多少人？" },
+      { t:"say",  who:"达里安", text:"一整个领。二十七万人。" },
+      { t:"say",  who:"达里安", text:"酒馆里有八位法师在等我。这是抑魔粉尘——撒出去，30 分钟内谁都放不出法术。包括你。" },
+      { t:"reward", items:["dust"], xp:100 },
+      { t:"obj",  quest:"q13", id:"dariian", done:true },
+      { t:"narr", text:"你捏碎粉尘。酒馆里的咒语声同时哑了——八张脸齐刷刷转向门口。" },
+      { t:"say",  who:"系统", text:"战斗：八法师（红袍×3、蓝袍×5）。所有法术失效——现在只有拳头、匕首，和物理的火。" },
+      { t:"spawnAt", type:"mageR", tx:62, ty:45 },
+      { t:"spawnAt", type:"mageR", tx:64, ty:46 },
+      { t:"spawnAt", type:"mageR", tx:66, ty:45 },
+      { t:"spawnAt", type:"mageB", tx:63, ty:47 },
+      { t:"spawnAt", type:"mageB", tx:65, ty:47 },
+      { t:"spawnAt", type:"mageB", tx:67, ty:47 },
+      { t:"spawnAt", type:"mageB", tx:64, ty:49 },
+      { t:"spawnAt", type:"mageB", tx:66, ty:49 },
+      { t:"flag", key:"innFight", value:true },
+      { t:"say",  who:"达里安", text:"（躲到桌子底下）物理攻击！用物理攻击！" }
+    ],
+
+    estherCome: [
+      { t:"obj",  quest:"q13", id:"inn", done:true },
+      { t:"narr", text:"八个法师倒下后，酒馆的地窖门被撞开。一个白袍老人扶着楼梯站了起来——星辰之塔塔主，埃斯特。" },
+      { t:"say",  who:"埃斯特", text:"等等！我给你宝物！海洋之心碎晶！塔主凭证！我什么都可以给你——" },
+      { t:"say",  who:"巫尧", text:"二十七万人也可以吗？" },
+      { t:"spawnAt", type:"esther", tx:65, ty:47 },
+      { t:"flag", key:"estherFight", value:true }
+    ],
+
+    conspiracy: [
+      { t:"obj",  quest:"q13", id:"esther", done:true },
+      { t:"say",  who:"系统", text:"获得：【塔主凭证】【海洋之心碎晶（史诗）】，以及金穗月 30 日大贤者会议邀请函。" },
+      { t:"reward", items:["token","pearl"], xp:400 },
+      { t:"narr", text:"你摊开塔主凭证。会议邀请函的落款是：真理平原 · 星辰之塔 · 献祭仪式执行组。" },
+      { t:"say",  who:"达里安", text:"……你真的要去？大贤者会议上坐着整个法师协会的头。" },
+      { t:"say",  who:"巫尧", text:"坐着的头，摘下来也是头。" },
+      { t:"end",  quest:"q13" },
+      { t:"say",  who:"系统", text:"新任务：扩张。佩瓦镇的先遣骑兵正在逼近灰烬村——回去，处理掉。" }
+    ],
+
+    /* ===== 第96-100章：扩张 ===== */
+    ridersCome: [
+      { t:"narr", text:"村口土路上扬起烟尘。五骑斥候打头，骑兵队长洛根的弯刀架在鞍上。" },
+      { t:"say",  who:"洛根", text:"肯恩领新冒出来的野领地？交出粮食和魔核，佩瓦镇可以允许你们……存在。" },
+      { t:"say",  who:"巫尧", text:"允许？" },
+      { t:"say",  who:"系统", text:"战斗：佩瓦镇先遣骑兵（骑兵队长·洛根 + 骑兵×3）。" },
+      { t:"spawnAt", type:"logan", tx:44, ty:32 },
+      { t:"spawnAt", type:"rider", tx:42, ty:33 },
+      { t:"spawnAt", type:"rider", tx:46, ty:33 },
+      { t:"spawnAt", type:"rider", tx:44, ty:35 },
+      { t:"flag", key:"ridersFight", value:true }
+    ],
+
+    q14Done: [
+      { t:"narr", text:"你抬手。藤蔓从泥土里炸出来，把剩下的骑兵连人带马捆成了一串粽子。" },
+      { t:"say",  who:"系统", text:"佩瓦镇 50 骑 + 400 侍从的情报，已从洛根的密信里取出。苏伦与新副队长赫塔率 15 人埋伏完毕。" },
+      { t:"narr", text:"青河镇正式并入领地，成为附属领地。大地图全亮：佩瓦镇——肯恩领，都在你的疆域里。" },
+      { t:"obj",  quest:"q14", id:"riders", done:true },
+      { t:"reward", xp:800 },
+      { t:"end",  quest:"q14" },
+      { t:"say",  who:"系统", text:"新任务：终章：不灭之月。目标：登上东北方的星辰之塔（塔门处按 E）。" }
+    ],
+
+    /* ===== 第101章：原创终章 ===== */
+    finalTower: [
+      { t:"narr", text:"星辰之塔。塔身缠着银色的锁链，每一环锁链里都关着一点微弱的星光。" },
+      { t:"narr", text:"塔顶的大厅，大贤者奥菲站在法阵中央。法阵底下，刻着「肯恩领」三个字——二十七万个名字。" },
+      { t:"say",  who:"奥菲", text:"塔主的凭证？埃斯特死了也好。仪式只差一个祭品的位置——你来得很准时。" },
+      { t:"say",  who:"巫尧", text:"我来抢东西的。你们协会，抢了我很多同类。" },
+      { t:"say",  who:"奥菲", text:"狂妄的巫。元素之心是秩序！没有容器，元素领主会撕碎这个世界！" },
+      { t:"say",  who:"西尔维亚", text:"（月光从塔窗照进来）那就让他们撕。孩子——去吧，把他们全部抢回来。" },
+      { t:"say",  who:"系统", text:"最终战：大贤者 · 奥菲（HP 680）+ 星辰守卫×2。这是你第一次——也是最后一次——无路可退。" },
+      { t:"spawnAt", type:"sage",  tx:75, ty:5 },
+      { t:"spawnAt", type:"mageB", tx:73, ty:6 },
+      { t:"spawnAt", type:"mageB", tx:77, ty:6 },
+      { t:"flag", key:"sageFight", value:true },
+      { t:"obj",  quest:"q15", id:"tower", done:true }
+    ],
+
+    ending: [
+      { t:"narr", text:"奥菲倒进他自己的法阵。银色的锁链一环一环崩断，星光冲天而起——二十七万个名字同时亮了。" },
+      { t:"narr", text:"法阵底下飞出的不是魔力，是二十七颗元素之心。它们在塔顶盘旋，像一群终于获释的鸟。" },
+      { t:"say",  who:"西尔维亚", text:"元素领主们记住了你的名字。从今天起——星夜大巫，巫尧。" },
+      { t:"say",  who:"达里安", text:"（在塔下探出头）所以……新领地招不招文书？我骗术 Lv.12，写报告绝对不脸红。" },
+      { t:"say",  who:"贝尼塔", text:"希尔娜……你看到了吗。" },
+      { t:"say",  who:"系统", text:"主线完成：终章：不灭之月。经验+2000。" },
+      { t:"reward", xp:2000 },
+      { t:"obj",  quest:"q15", id:"sage", done:true },
+      { t:"end",  quest:"q15" },
+      { t:"narr", text:"你站在塔顶，双月悬在正上方。银辉之月很大，不灭之月很亮。" },
+      { t:"narr", text:"「灾厄女巫」——NPC 们这样叫你。" },
+      { t:"narr", text:"可你知道，你只是个玩家。一个把整片大陆抢回来的玩家。" },
+      { t:"say",  who:"系统", text:"——《灾厄女巫？我不是善良玩家吗！》第 1-101 章 · 全剧情完——" },
+      { t:"narr", text:"（原作第 100 章后为断更内容，本终章为游戏原创结局。地图全部开放，欢迎自由探索。）" }
     ],
 
     /* 银月彩蛋 */
