@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="灾厄女巫">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>艾尔德兰：不灭之月 · 灾厄女巫 前11章试玩</title>
+<title>艾尔德兰：不灭之月 · 灾厄女巫 全剧情版</title>
 <style>
   * { box-sizing: border-box; }
   html, body {
@@ -187,6 +187,7 @@
   #tbAct  { width: 50px; height: 50px; right: 6px;  bottom: 84px; }
   #tbId   { width: 50px; height: 50px; right: 74px; bottom: 60px; }
   #tbLoot { width: 50px; height: 50px; right: 110px;bottom: 6px;  }
+  #tbHeal { width: 50px; height: 50px; right: 6px;  bottom: 148px; border-color:#8ad6a8; }
   /* 小功能键移到左上角下方，避免和技能挤在一起 */
   #tbmisc {
     position: absolute; left: 3%; top: 132px; display: flex; gap: 8px; pointer-events: auto;
@@ -228,6 +229,7 @@
         <div class="slot" id="slot2"><span class="key">Q</span>🔍<div class="cd" id="cd2"></div></div>
         <div class="slot" id="slot3"><span class="key">E</span>✋</div>
         <div class="slot" id="slot4"><span class="key">F</span>💰</div>
+        <div class="slot" id="slot5"><span class="key">K</span>❤</div>
       </div>
       <div id="notice"></div>
       <div id="dialogue" class="panel">
@@ -236,7 +238,7 @@
         <div class="hint">空格 / 回车 继续</div>
       </div>
       <div id="choices"></div>
-      <div id="help">WASD 移动 · J 火球 · Q 鉴定 · E 交互 · F 翻尸 · Esc 背包 · R 读档 · 1 存档</div>
+      <div id="help">WASD 移动 · J 火球/火流星 · Q 鉴定 · E 交互 · F 翻尸 · K 回春 · Esc 背包 · R 读档 · 1 存档</div>
       <div id="fade"></div>
     </div>
 
@@ -247,6 +249,7 @@
         <div class="tb" id="tbId">🔍<small>鉴定</small></div>
         <div class="tb" id="tbAct">✋<small>交互</small></div>
         <div class="tb" id="tbLoot">💰<small>翻尸</small></div>
+        <div class="tb" id="tbHeal">❤<small>回春</small></div>
       </div>
       <div id="tbmisc">
         <div class="tb" id="tbBag">🎒</div>
@@ -264,7 +267,7 @@
     <div id="overlay">
       <div class="panel" id="startcard">
         <h1>艾尔德兰：不灭之月</h1>
-        <div class="sub">《灾厄女巫？我不是善良玩家吗！》同人试玩 · 前11章</div>
+        <div class="sub">《灾厄女巫？我不是善良玩家吗！》同人 · 全剧情版（第1-101章）</div>
         <div class="mail">
           收件箱 · 来自 <span class="hl">【？？？】</span><br>
           主题：<span class="hl">《艾尔德兰：不灭之月》限量内测邀请</span><br>
