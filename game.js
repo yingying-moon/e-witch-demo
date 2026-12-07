@@ -404,7 +404,17 @@
       if (Math.abs(dx) > Math.abs(dy)) P.dir = dx > 0 ? 1 : 3;
       else P.dir = dy > 0 ? 0 : 2;
       const sp = 108 * dt;
-      const nx = clamp(P.x + dx * sp, 16, PW - 16), ny = clamp(P.y + dy * sp, 16, PH - 16);
+      // 未开放区域空气墙：村庄以南、沼泽以西暂时封住，避免走进无内容区卡死
+      const limitBottom = 41 * T, limitLeft = 22 * T;
+      let nx = clamp(P.x + dx * sp, 16, PW - 16), ny = clamp(P.y + dy * sp, 16, PH - 16);
+      if (ny > limitBottom && P.y <= limitBottom) {
+        ny = limitBottom;
+        warnEdge("下面的区域以后再来探索吧");
+      }
+      if (nx < limitLeft && P.x >= limitLeft) {
+        nx = limitLeft;
+        warnEdge("西边的黑泥沼泽以后再来探索吧");
+      }
       if (!solidAt(nx - 7, P.y - 10, 14, 12)) P.x = nx;
       if (!solidAt(P.x - 7, ny - 10, 14, 12)) P.y = ny;
       P.anim = (gameTime * 7 | 0) % 2;
@@ -460,7 +470,17 @@
     if (e.hp > 0) return;
     const idx = P.enemies.indexOf(e);
     if (idx >= 0) P.enemies.splice(idx, 1);
-    P.corpses.push({ x: e.x, y: e.y, color: e.color, type: e.type, looted: false, items: e.type === "cori" ? ["robe", "potion", "badge"] : ["potion"] });
+    // 自动掉落并自动拾取：击杀瞬间物品直接进背包
+    const drops = e.type === "cori" ? ["robe", "potion", "badge"] :
+                  (e.type === "official" ? ["potion", "badge", "silver"] : ["potion", "silver"]);
+    drops.forEach(addItem);
+    if (!P.quests.q1) P.quests.q1 = { id: "q1", done: false, objectives: {} };
+    P.quests.q1.objectives.loot = true;
+    updateHUD();
+    float("掉落：" + drops.map(i => S.items[i].name).join("、"), e.x, e.y - 58, "#a9e6ff");
+    notice("自动拾取：" + drops.map(i => S.items[i].name).join("、"));
+    // 尸体保留，留一点银币当翻找彩蛋
+    P.corpses.push({ x: e.x, y: e.y, color: e.color, type: e.type, looted: false, items: ["silver"] });
     const xp = e.type === "cori" ? 23.2 : (e.type === "official" ? 158 : 11.6);
     gainXp(xp);
     float("经验+" + xp, e.x, e.y - 48, "#c9a227");
@@ -730,6 +750,13 @@
   function notice(txt) {
     const n = $("notice"); n.textContent = txt; n.style.opacity = "1";
     clearTimeout(n._t); n._t = setTimeout(() => { n.style.opacity = "0"; }, 2400);
+  }
+
+  let lastEdgeWarn = 0;
+  function warnEdge(txt) {
+    if (gameTime - lastEdgeWarn < 3) return;
+    lastEdgeWarn = gameTime;
+    notice(txt);
   }
 
   function toggleInv() {
