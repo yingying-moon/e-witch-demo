@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>艾尔德兰：不灭之月 · 灾厄女巫 前3章试玩</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #1a1620; overflow: hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: #f6f0e6;
+  }
+  #stage {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #wrap {
+    position: relative;
+    width: 100vw; height: 56.25vw;
+    max-height: 100vh; max-width: 177.777vh;
+    background: #2a2438;
+    box-shadow: 0 0 40px rgba(0,0,0,.6);
+  }
+  canvas {
+    display: block; width: 100%; height: 100%;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+  }
+  .layer {
+    position: absolute; inset: 0;
+    pointer-events: none;
+  }
+  .panel {
+    background: rgba(28, 22, 36, .88);
+    border: 2px solid #8b7bb8;
+    border-radius: 4px;
+    box-shadow: 0 3px 0 rgba(0,0,0,.35);
+  }
+  #hud { padding: 10px 12px; }
+  #stats { position: absolute; left: 12px; top: 12px; width: 210px; }
+  #stats .name { font-size: 14px; color: #ffe9a8; margin-bottom: 6px; letter-spacing: .5px; }
+  .bar { height: 10px; background: #2e2738; border: 1px solid #6d5f8c; margin-bottom: 4px; position: relative; overflow: hidden; }
+  .bar > i { display: block; height: 100%; transition: width .18s; }
+  .bar.hp > i { background: #d9536a; }
+  .bar.mp > i { background: #5aa9e6; }
+  .bar.xp > i { background: #c9a227; }
+  .barlabel { position: absolute; right: 3px; top: -1px; font-size: 9px; color: #fff; text-shadow: 1px 1px 0 #000; }
+  #quest {
+    position: absolute; right: 12px; top: 12px; width: 250px;
+    padding: 9px 11px; font-size: 12px; line-height: 1.6;
+  }
+  #quest h3 { margin: 0 0 4px; font-size: 13px; color: #ffe9a8; font-weight: 500; }
+  #quest .obj { color: #d8cfe8; }
+  #quest .obj.done { color: #7fd6a3; text-decoration: line-through; }
+  #clock {
+    position: absolute; right: 12px; top: 128px; width: 250px;
+    padding: 7px 11px; font-size: 12px; text-align: center;
+  }
+  #clock .moon { color: #ffe9a8; }
+  #hotbar {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    display: flex; gap: 8px;
+  }
+  .slot {
+    width: 54px; height: 54px; position: relative;
+    background: rgba(28,22,36,.9); border: 2px solid #8b7bb8; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+  }
+  .slot .key { position: absolute; left: 3px; top: 1px; font-size: 10px; color: #ffe9a8; }
+  .slot .cd { position: absolute; inset: 0; background: rgba(0,0,0,.6); display: none; }
+  #notice {
+    position: absolute; left: 50%; top: 18%; transform: translateX(-50%);
+    font-size: 16px; color: #ffe9a8; text-shadow: 2px 2px 0 #000;
+    opacity: 0; transition: opacity .3s; white-space: nowrap;
+  }
+  #dialogue {
+    position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%);
+    width: min(720px, 86%); min-height: 92px;
+    padding: 14px 18px; display: none; pointer-events: auto;
+    font-size: 15px; line-height: 1.7;
+  }
+  #dialogue .who { color: #ffe9a8; font-size: 13px; margin-bottom: 5px; }
+  #dialogue .txt { min-height: 42px; }
+  #dialogue .hint { position: absolute; right: 12px; bottom: 6px; font-size: 11px; color: #a99cc4; }
+  #choices {
+    position: absolute; left: 50%; bottom: 188px; transform: translateX(-50%);
+    width: min(600px, 80%); display: none; flex-direction: column; gap: 6px;
+    pointer-events: auto;
+  }
+  .choice {
+    background: rgba(28,22,36,.94); border: 2px solid #8b7bb8; border-radius: 4px;
+    padding: 9px 14px; font-size: 14px; cursor: pointer; color: #f6f0e6;
+    text-align: left;
+  }
+  .choice:hover { background: #4a3d68; border-color: #ffe9a8; }
+  #overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(12,9,18,.82); pointer-events: auto; z-index: 20;
+  }
+  #startcard { width: min(560px, 88%); padding: 28px 32px; text-align: center; }
+  #startcard h1 { font-size: 26px; color: #ffe9a8; margin: 0 0 6px; font-weight: 500; letter-spacing: 2px; }
+  #startcard .sub { font-size: 13px; color: #b8a9d4; margin-bottom: 22px; }
+  #startcard .mail {
+    text-align: left; background: rgba(255,255,255,.04); border: 1px solid #6d5f8c;
+    padding: 14px; font-size: 12px; line-height: 1.8; margin-bottom: 20px;
+    max-height: 210px; overflow: auto;
+  }
+  #startcard .mail .hl { color: #ffe9a8; }
+  #startcard input {
+    background: #241d30; border: 1px solid #8b7bb8; color: #fff;
+    padding: 8px 10px; font-size: 15px; width: 190px; border-radius: 3px;
+  }
+  .btn {
+    background: #6d5a9e; border: 2px solid #b9a6e8; color: #fff;
+    padding: 9px 22px; font-size: 15px; cursor: pointer; border-radius: 4px;
+    margin-left: 8px;
+  }
+  .btn:hover { background: #8a73c4; }
+  #inventory {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(12,9,18,.8); pointer-events: auto; z-index: 15;
+  }
+  #invcard { width: min(680px, 90%); padding: 20px 24px; }
+  #invcard h2 { font-size: 17px; color: #ffe9a8; margin: 0 0 14px; font-weight: 500; }
+  #invgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; min-height: 130px; }
+  .item {
+    background: rgba(255,255,255,.05); border: 1px solid #6d5f8c; border-radius: 3px;
+    padding: 8px 6px; font-size: 11px; text-align: center; line-height: 1.5;
+  }
+  .item .ic { font-size: 20px; display: block; }
+  .item.unknown { color: #8f83a8; }
+  #invfoot { margin-top: 14px; font-size: 12px; color: #b8a9d4; }
+  #help {
+    position: absolute; left: 12px; bottom: 12px; font-size: 11px; color: #c3b6dc;
+    background: rgba(28,22,36,.72); padding: 6px 9px; border-radius: 3px; line-height: 1.5;
+  }
+  #fade {
+    position: absolute; inset: 0; background: #0d0a14; opacity: 0;
+    transition: opacity .5s; pointer-events: none; z-index: 18;
+  }
+  /* ---- 手机触屏控制 ---- */
+  #touch { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 12; }
+  body.touch #touch { display: block; }
+  body.touch #help, body.touch #hotbar { display: none; }
+  #stick {
+    position: absolute; left: 3%; bottom: 5%; width: 116px; height: 116px;
+    border-radius: 50%; background: rgba(40,32,56,.42); border: 2px solid rgba(185,166,232,.5);
+    pointer-events: auto; touch-action: none;
+  }
+  #stick .knob {
+    position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
+    margin: -24px 0 0 -24px; border-radius: 50%;
+    background: rgba(139,123,184,.75); border: 2px solid #d8cff0;
+    transition: transform .05s;
+  }
+  #tbtns {
+    position: absolute; right: 3%; bottom: 4%; width: 190px; height: 150px;
+    pointer-events: none;
+  }
+  .tb {
+    position: absolute; border-radius: 50%; pointer-events: auto; touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(60,46,88,.82); border: 2px solid #b9a6e8;
+    color: #fff; font-size: 19px; user-select: none; -webkit-user-select: none;
+  }
+  .tb:active { background: rgba(138,115,196,.95); }
+  .tb small { display:block; font-size:9px; color:#e8dcff; position:absolute; bottom:3px; }
+  #tbFire { width: 72px; height: 72px; right: 0; bottom: 0; font-size: 26px; }
+  #tbId   { width: 54px; height: 54px; right: 80px; bottom: 6px; }
+  #tbAct  { width: 54px; height: 54px; right: 8px;  bottom: 80px; }
+  #tbLoot { width: 54px; height: 54px; right: 80px; bottom: 68px; }
+  #tbmisc {
+    position: absolute; right: 3%; top: 172px; display: flex; gap: 6px; pointer-events: auto;
+  }
+  #tbmisc .tb { position: static; width: 44px; height: 44px; font-size: 12px; }
+  #rotate {
+    display: none; position: absolute; inset: 0; z-index: 40;
+    background: #1a1620; align-items: center; justify-content: center;
+    flex-direction: column; text-align: center; padding: 24px; gap: 14px;
+  }
+  @media (orientation: portrait) and (max-width: 900px) {
+    body.touch #rotate { display: flex; }
+  }
+  #rotate .ic { font-size: 52px; color: #ffe9a8; }
+  #rotate p { font-size: 16px; color: #e8dcff; line-height: 1.8; margin: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wrap">
+    <canvas id="game" width="640" height="360"></canvas>
+
+    <div class="layer" id="hud">
+      <div class="panel" id="stats">
+        <div class="name" id="pname">巫尧 · Lv.1</div>
+        <div class="bar hp"><i id="hpbar" style="width:100%"></i><span class="barlabel" id="hptext">100/100</span></div>
+        <div class="bar mp"><i id="mpbar" style="width:100%"></i><span class="barlabel" id="mptext">10/10</span></div>
+        <div class="bar xp"><i id="xpbar" style="width:0%"></i><span class="barlabel" id="xptext">0/200</span></div>
+        <div style="font-size:11px;color:#c9bce0;margin-top:5px" id="fearline">恐惧值 0 · 平民 0 敌对</div>
+      </div>
+      <div class="panel" id="quest">
+        <h3 id="qtitle">序章：新生</h3>
+        <div id="qbody">等待任务…</div>
+      </div>
+      <div class="panel" id="clock"><span class="moon" id="moontext">大辉月</span> · <span id="timetext">第1日 12:00</span></div>
+      <div id="hotbar">
+        <div class="slot" id="slot1"><span class="key">J</span>🔥<div class="cd" id="cd1"></div></div>
+        <div class="slot" id="slot2"><span class="key">Q</span>🔍<div class="cd" id="cd2"></div></div>
+        <div class="slot" id="slot3"><span class="key">E</span>✋</div>
+        <div class="slot" id="slot4"><span class="key">F</span>💰</div>
+      </div>
+      <div id="notice"></div>
+      <div id="dialogue" class="panel">
+        <div class="who" id="dwho"></div>
+        <div class="txt" id="dtxt"></div>
+        <div class="hint">空格 / 回车 继续</div>
+      </div>
+      <div id="choices"></div>
+      <div id="help">WASD 移动 · J 火球 · Q 鉴定 · E 交互 · F 翻尸 · Esc 背包 · R 读档 · 1 存档</div>
+      <div id="fade"></div>
+    </div>
+
+    <div id="touch">
+      <div id="stick"><div class="knob" id="knob"></div></div>
+      <div id="tbtns">
+        <div class="tb" id="tbFire">🔥<small>火球</small></div>
+        <div class="tb" id="tbId">🔍<small>鉴定</small></div>
+        <div class="tb" id="tbAct">✋<small>交互</small></div>
+        <div class="tb" id="tbLoot">💰<small>翻尸</small></div>
+      </div>
+      <div id="tbmisc">
+        <div class="tb" id="tbBag">🎒</div>
+        <div class="tb" id="tbSave">💾</div>
+        <div class="tb" id="tbLoad">↩</div>
+      </div>
+    </div>
+
+    <div id="rotate">
+      <div class="ic">⟳</div>
+      <p>请把手机横过来玩<br>横屏才有完整的大世界视野</p>
+    </div>
+
+    <div id="overlay">
+      <div class="panel" id="startcard">
+        <h1>艾尔德兰：不灭之月</h1>
+        <div class="sub">《灾厄女巫？我不是善良玩家吗！》同人试玩 · 前3章</div>
+        <div class="mail">
+          收件箱 · 来自 <span class="hl">【？？？】</span><br>
+          主题：<span class="hl">《艾尔德兰：不灭之月》限量内测邀请</span><br>
+          亲爱的玩家，恭喜您被选中参与限量不删档内测。<br>
+          真正的开放世界——无强制主线，无空气墙。<br>
+          深度的魔法系统——元素会呼吸，咒语由你编织。<br>
+          全息沉浸——100%五感同步，痛觉可调，时间流速 1:24。<br>
+          内测礼包：称号[不灭之月]、建材×100、食材×100、魔法种子×10、银币×100。<br>
+          <span class="hl">确认参与即视为同意《神经链接安全须知》。</span>
+        </div>
+        <div style="margin-bottom:20px">
+          你的名字：<input id="nameInput" value="巫尧" maxlength="10">
+        </div>
+        <button class="btn" id="startBtn">立即下载</button>
+      </div>
+    </div>
+
+    <div id="inventory">
+      <div class="panel" id="invcard">
+        <h2>背包 · 鉴定术</h2>
+        <div id="invgrid"></div>
+        <div id="invfoot">按 Esc 关闭 · 未鉴定物品显示灰色</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="story.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
