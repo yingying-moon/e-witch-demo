@@ -1,7 +1,7 @@
 /* Service Worker：网络优先 + 离线兜底
    这样每次更新代码，玩家刷新就能拿到新版；
    没网的时候才用缓存，仍然能离线玩。 */
-const CACHE = "eldoria-v3";
+const CACHE = "eldoria-v4-fullstory";
 const ASSETS = [
   "./",
   "./index.html",
