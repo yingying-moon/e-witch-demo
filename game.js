@@ -15,6 +15,10 @@
   const CAMP = { x: 50 * T + 16, y: 24 * T + 16 };     // 猎巫人篝火营地（东北林间空地）
   const DOMAIN = { x: 16 * T + 16, y: 37 * T + 16 };   // 沼泽北岸高地（领地选址）
   const SWAMP = { x: 10 * T, y: 45 * T };              // 传送落点（黑泥沼泽）
+  const TOWN = { x: 66 * T, y: 25 * T };               // 青河镇（东）
+  const INN = { x: 65 * T, y: 47 * T };                // 契索城酒馆（东南）
+  const OAK = { x: 30 * T + 16, y: 27 * T + 16 };      // 歪脖子橡树（精灵剧情）
+  const TOWER = { x: 76 * T + 16, y: 9 * T + 16 };     // 星辰之塔塔门（东北）
   ctx.imageSmoothingEnabled = false;
 
   const $ = id => document.getElementById(id);
@@ -49,7 +53,7 @@
     day: 1, mins: 12 * 60,
     inv: [], identified: {}, skills: ["火球术"], flags: {}, plantKinds: {},
     quests: {}, corpses: [], enemies: [], shots: [], parts: [], floats: [],
-    herbs: [], interactedHerbs: {}, moonDone: false
+    herbs: [], interactedHerbs: {}, moonDone: false, healCd: 0
   };
 
   let tiles = [], solids = [], decor = [], npcs = [];
@@ -81,6 +85,26 @@
     rect(46, 25, 49, 33, 1);
     // 沼泽北岸高地：领地选址
     rect(13, 35, 20, 39, 3);
+    // 北部森林空地（浊化怪物出没）+ 上山小路
+    rect(30, 4, 46, 13, 3);
+    rect(36, 13, 38, 19, 1);
+    // 东部：去青河镇的土路 + 青河镇
+    rect(50, 26, 60, 28, 1);
+    rect(59, 19, 73, 31, 1);
+    [[61, 21, 4, 3], [67, 21, 4, 3], [61, 27, 4, 3], [67, 27, 4, 3]].forEach(h => {
+      solids.push({ x: h[0] * T, y: h[1] * T, w: h[2] * T, h: h[3] * T, type: "house" });
+    });
+    // 东南部：契索城（酒馆）土路
+    rect(52, 45, 78, 47, 1);
+    rect(60, 42, 76, 52, 1);
+    solids.push({ x: 62 * T, y: 44 * T, w: 6 * T, h: 3 * T, type: "tavern" });
+    [[70, 44, 4, 3], [70, 49, 4, 3], [61, 49, 4, 3]].forEach(h => {
+      solids.push({ x: h[0] * T, y: h[1] * T, w: h[2] * T, h: h[3] * T, type: "house" });
+    });
+    // 东北角：星辰之塔
+    rect(71, 3, 79, 10, 3);
+    rect(72, 10, 74, 18, 1);
+    solids.push({ x: 74 * T, y: 3 * T, w: 5 * T, h: 6 * T, type: "tower" });
     // 房屋：村庄里 4 间
     [[27, 31, 4, 3], [39, 31, 4, 3], [27, 36, 4, 3], [39, 36, 4, 3]].forEach(h => {
       solids.push({ x: h[0] * T, y: h[1] * T, w: h[2] * T, h: h[3] * T, type: "house" });
@@ -110,6 +134,10 @@
       if (x < 22 && y > 39) continue;
       if (x >= 45 && x <= 55 && y >= 19 && y <= 34) continue;
       if (x >= 12 && x <= 21 && y >= 34 && y <= 40) continue;
+      if (x >= 28 && x <= 47 && y <= 14) continue;          // 北森林空地
+      if (x >= 58 && x <= 74 && y >= 18 && y <= 32) continue; // 青河镇
+      if (x >= 59 && x <= 77 && y >= 41 && y <= 53) continue; // 契索城
+      if (x >= 70 && x <= 79 && y <= 19) continue;           // 星辰之塔
       solids.push({ x: x * T, y: y * T, w: T, h: T, type: "tree" });
     }
     // 石头
@@ -119,13 +147,18 @@
       if (x > 30 && x < 42 && y > 13 && y < 21) continue;
       if (x >= 45 && x <= 55 && y >= 19 && y <= 34) continue;
       if (x >= 12 && x <= 21 && y >= 34 && y <= 40) continue;
+      if (x >= 28 && x <= 47 && y <= 14) continue;
+      if (x >= 58 && x <= 74 && y >= 18 && y <= 32) continue;
+      if (x >= 59 && x <= 77 && y >= 41 && y <= 53) continue;
+      if (x >= 70 && x <= 79 && y <= 19) continue;
       solids.push({ x: x * T, y: y * T, w: T, h: T, type: "rock" });
     }
-    // 可采集草丛（三种植物轮流出现，对应“采集 3 种”任务）
+    // 可采集草丛（三种植物轮流出现，对应"采集 3 种"任务）
     const KINDS = ["grass", "mushroom", "glowgrass"];
     [[33, 22], [38, 23], [31, 24], [40, 26], [34, 27], [44, 31], [29, 29], [42, 29],
      [48, 24], [50, 30], [46, 35], [33, 40], [38, 41], [52, 38], [18, 33], [22, 36],
-     [26, 24], [45, 22], [36, 42], [30, 44]].forEach((g, i) => {
+     [26, 24], [45, 22], [36, 42], [30, 44], [42, 8], [34, 6], [55, 31], [62, 33],
+     [57, 42], [74, 47], [72, 13], [53, 40]].forEach((g, i) => {
       P.herbs.push({ id: i, x: g[0] * T + 16, y: g[1] * T + 20, kind: KINDS[i % 3] });
     });
     // 村民：开局围观，之后留在村里（男女形象交替，多莉大婶固定女性）
@@ -144,6 +177,22 @@
         color: female ? "#c08fa0" : "#a3937c", sprite: female ? "villager_f" : "villager_m",
         dir: 0, anim: 0, fleeing: false, dead: false, atkCd: 0 });
     });
+    /* 剧情NPC：医师贝尼塔常驻青河镇；其余按剧情 flag 出现 */
+    npcs.push({ id: "benita", type: "npc", name: "医师 · 贝尼塔",
+      x: 63 * T + 16, y: 26 * T + 20, hp: 60, maxHp: 60, sprite: "villager_f", scale: .5,
+      dir: 0, anim: 0, fleeing: false, dead: false });
+    npcs.push({ id: "hammer", type: "npc", name: "地精 · 铁锤",
+      x: 18 * T + 16, y: 36 * T + 16, hp: 30, maxHp: 30, sprite: "villager_m", scale: .4,
+      dir: 1, anim: 0, fleeing: false, dead: false, showFlag: "weaveLearned" });
+    npcs.push({ id: "copper", type: "npc", name: "地精 · 铜雀",
+      x: 19 * T + 16, y: 37 * T + 16, hp: 30, maxHp: 30, sprite: "villager_m", scale: .4,
+      dir: 1, anim: 0, fleeing: false, dead: false, showFlag: "weaveLearned" });
+    npcs.push({ id: "sylvia", type: "npc", name: "精灵 · 西尔维亚",
+      x: OAK.x + 40, y: OAK.y + 8, hp: 80, maxHp: 80, sprite: "villager_f", scale: .5,
+      dir: 1, anim: 0, fleeing: false, dead: false, showFlag: "sylviaHere" });
+    npcs.push({ id: "dariian", type: "npc", name: "达里安",
+      x: 60 * T + 16, y: 47 * T + 20, hp: 70, maxHp: 70, sprite: "mage", scale: .48,
+      dir: 1, anim: 0, fleeing: false, dead: false, showFlag: "dariianHere" });
   }
 
   function solidAt(x, y, w, h) {
@@ -251,6 +300,69 @@
     box(x + 60, y + 6, 4, 4, "#ffe9a8");
     ctx.globalAlpha = 1;
   }
+  function drawTowerSolid(s) {
+    const x = s.x, y = s.y, w = s.w, h = s.h;
+    box(x, y, w, h, "#3d3450");
+    box(x + 6, y + 8, w - 12, h - 16, "#2e2740");
+    box(x + w / 2 - 8, y + h - 26, 16, 26, "#191423");
+    ctx.globalAlpha = .5 + .4 * Math.sin(gameTime * 2.4);
+    box(x + w / 2 - 5, y + h - 22, 10, 12, "#a9e6ff");
+    ctx.globalAlpha = 1;
+    box(x - 8, y + h - 6, w + 16, 6, "#241d30");
+    box(x + w / 2 - 2, y - 8, 4, 10, "#6d5f8c");
+    ctx.globalAlpha = .7;
+    box(x + w / 2 - 3, y - 16, 6, 8, "#ffe9a8");
+    ctx.globalAlpha = 1;
+  }
+  function drawTavernSolid(s) {
+    const x = s.x, y = s.y, w = s.w, h = s.h;
+    box(x, y + 12, w, h - 12, "#a8906c");
+    box(x - 4, y, w + 8, 16, "#6e4a30");
+    box(x + w / 2 - 8, y + h - 20, 16, 20, "#3a2a1a");
+    box(x + 10, y + 20, 14, 10, "#ffe9a8");
+    box(x + w - 24, y + 20, 14, 10, "#ffe9a8");
+    box(x + w / 2 - 12, y - 6, 24, 8, "#e2602a");
+    box(x + w / 2 - 10, y - 4, 20, 4, "#ffe9a8");
+  }
+  function drawMoonWell(x, y) {
+    box(x - 2, y + 6, 36, 20, "#8a8494");
+    box(x + 2, y + 2, 28, 10, "#a9a4b4");
+    box(x + 6, y - 2, 20, 8, "#4a3d68");
+    ctx.globalAlpha = .55 + .4 * Math.sin(gameTime * 2);
+    box(x + 9, y - 4, 14, 8, "#c9e8ff");
+    ctx.globalAlpha = 1;
+    box(x - 4, y + 8, 3, 10, "#6d5f8c");
+    box(x + 33, y + 8, 3, 10, "#6d5f8c");
+  }
+  function drawWolf(e) {
+    const b = (gameTime * 6 | 0) % 2;
+    const x = Math.round(e.x - 14), y = Math.round(e.y - 14);
+    box(x, y + 8, 26, 10, "#5c5468");
+    box(x + 20, y + 2 + b, 12, 12, "#6a6178");
+    box(x + 22, y + b, 3, 5, "#6a6178");
+    box(x + 27, y + b, 3, 5, "#6a6178");
+    box(x + 30, y + 6 + b, 3, 3, "#c86ae2");
+    box(x + 2, y + 18, 4, 6, "#443c50");
+    box(x + 9, y + 18 + (b ? 1 : 0), 4, 6 - (b ? 1 : 0), "#443c50");
+    box(x + 16, y + 18, 4, 6, "#443c50");
+    box(x + 22, y + 18 + (b ? 1 : 0), 4, 6 - (b ? 1 : 0), "#443c50");
+    box(x - 4, y + 4, 6, 8, "#5c5468");
+  }
+  function drawOwl(e) {
+    const b = Math.sin(gameTime * 5) * 3;
+    const x = Math.round(e.x - 12), y = Math.round(e.y - 22 + b);
+    box(x, y + 6, 22, 20, "#6e5644");
+    box(x + 3, y + 10, 16, 12, "#8a6e56");
+    box(x + 4, y, 6, 8, "#6e5644");
+    box(x + 12, y, 6, 8, "#6e5644");
+    box(x + 6, y + 2, 3, 3, "#ffb347");
+    box(x + 13, y + 2, 3, 3, "#ffb347");
+    box(x + 9, y + 8, 4, 5, "#e0a83a");
+    box(x - 6, y + 10 + (b > 0 ? 2 : 0), 8, 4, "#5c4638");
+    box(x + 20, y + 10 + (b > 0 ? 2 : 0), 8, 4, "#5c4638");
+    box(x + 6, y + 26, 4, 6, "#e0a83a");
+    box(x + 12, y + 26, 4, 6, "#e0a83a");
+  }
 
   function drawChar(cx, cy, dir, frame, cloth, hair, hostile) {
     const x = Math.round(cx - 8), y = Math.round(cy - 24);
@@ -335,6 +447,8 @@
       else if (s.type === "fence") drawFence(s);
       else if (s.type === "rock") drawRock(s);
       else if (s.type === "stake") drawStake(s);
+      else if (s.type === "tower") drawTowerSolid(s);
+      else if (s.type === "tavern") drawTavernSolid(s);
     }
     for (const d of decor) {
       if (d.type === "fire") drawFire(d.x, d.y);
@@ -343,13 +457,19 @@
       if (d.type === "tent") drawTent(d.x, d.y);
       if (d.type === "domainStone" && !P.flags.domainBuilt) drawDomainStone(d.x, d.y);
     }
-    if (P.flags.domainBuilt) drawDomain(DOMAIN.x - 33, DOMAIN.y - 62);
+    if (P.flags.domainBuilt) {
+      drawDomain(DOMAIN.x - 33, DOMAIN.y - 62);
+      if (P.flags.domainLv2) {
+        drawMoonWell(DOMAIN.x + 46, DOMAIN.y - 40);
+        drawDomain(DOMAIN.x - 110, DOMAIN.y - 46);
+      }
+    }
     for (const h of P.herbs) if (!P.interactedHerbs[h.id]) drawHerb(h);
     for (const c of P.corpses) drawCorpse(c);
 
     for (const n of npcs) {
-      if (n.dead) continue;
-      drawSprite(n.sprite || "villager_m", n.x, n.y, n.dir, 0.5, n.role === "hostile");
+      if (n.dead || !npcVisible(n)) continue;
+      drawSprite(n.sprite || "villager_m", n.x, n.y, n.dir, n.scale || 0.5, n.role === "hostile");
       drawBar(n.x - 11, n.y - 40, 22, 3, n.hp / n.maxHp, "#d9536a");
       ctx.font = "9px sans-serif"; ctx.textAlign = "center";
       ctx.fillStyle = n.role === "hostile" ? "#f0a0a0" : "#e0d6f0";
@@ -357,9 +477,14 @@
       if (n.role === "hostile") { ctx.fillStyle = "#888"; ctx.fillText("[灰ID]", n.x, n.y - 53); }
     }
     for (const e of P.enemies) {
-      const sp = (e.type === "cori" || e.type === "leader") ? "mage" : "villager_m";
-      drawSprite(sp, e.x, e.y, e.dir, 0.5, true);
-      drawBar(e.x - 11, e.y - 40, 22, 3, e.hp / e.maxHp, "#d9536a");
+      if (e.type === "wolf") { drawWolf(e); drawBar(e.x - 16, e.y - 34, 32, 4, e.hp / e.maxHp, "#d9536a"); }
+      else if (e.type === "owl") { drawOwl(e); drawBar(e.x - 16, e.y - 38, 32, 4, e.hp / e.maxHp, "#d9536a"); }
+      else {
+        const sp = (e.type === "cori" || e.type === "leader" || ["evan","giles","mody","mageR","mageB","esther","sage"].includes(e.type)) ? "mage" : "villager_m";
+        const sc = (e.type === "esther" || e.type === "sage") ? .58 : .5;
+        drawSprite(sp, e.x, e.y, e.dir, sc, true);
+        drawBar(e.x - 11, e.y - 40, 22, 3, e.hp / e.maxHp, "#d9536a");
+      }
       ctx.font = "9px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#f0a0a0";
       ctx.fillText(S.npcs[e.type] ? S.npcs[e.type].name : "士兵", e.x, e.y - 44);
     }
@@ -408,6 +533,7 @@
     if (k === "q") identify();
     if (k === "e") interact();
     if (k === "f") loot();
+    if (k === "k") healSpell();
     if (k === "1") save();
     if (k === "r") load();
     if (k === "h") healTest();
@@ -452,6 +578,7 @@
   tap("tbAct",  () => { if (P.started && !dialogueOpen && !choiceOpen) interact(); });
   tap("tbLoot", () => { if (P.started && !dialogueOpen && !choiceOpen) loot(); });
   tap("tbBag",  toggleInv);
+  tap("tbHeal", () => { if (P.started && !dialogueOpen && !choiceOpen) healSpell(); });
   tap("tbSave", () => { if (P.started) save(); });
   tap("tbLoad", () => { if (P.started) load(); });
 
@@ -514,8 +641,9 @@
   /* ---------------- 战斗 ---------------- */
   function fireball() {
     if (P.mp < 10) { notice("魔力不足（火球术消耗 10 点）"); return; }
+    const meteor = P.skills.includes("火流星");
     const mpAtCast = P.mp;
-    const dmg = mpAtCast * 2;
+    const dmg = meteor ? mpAtCast * 3 : mpAtCast * 2;
     P.mp -= 10;
     let vx, vy;
     let target = null, td = 190;
@@ -524,7 +652,7 @@
       if (dd < td) { td = dd; target = e; }
     }
     for (const n of npcs) {
-      if (n.dead) continue;
+      if (n.dead || !npcVisible(n)) continue;
       const dd = dist(P, n);
       if (dd < td) { td = dd; target = n; }
     }
@@ -535,14 +663,37 @@
       const d = [[0, 1], [1, 0], [0, -1], [-1, 0]][P.dir];
       vx = d[0] * 220; vy = d[1] * 220;
     }
-    P.shots.push({ x: P.x, y: P.y - 6, vx: vx, vy: vy, life: 1.2, dmg: dmg, burnT: mpAtCast * 0.5 });
-    for (let i = 0; i < 4; i++) P.parts.push({ x: P.x + (Math.random() - .5) * 8, y: P.y - 6 + (Math.random() - .5) * 8, vx: (Math.random() - .5) * 40, vy: -Math.random() * 40, life: 20, s: 2, c: "#ffb347" });
+    P.shots.push({ x: P.x, y: P.y - 6, vx: vx, vy: vy, life: 1.2, dmg: dmg, burnT: mpAtCast * (meteor ? .8 : .5), meteor: meteor });
+    for (let i = 0; i < (meteor ? 8 : 4); i++) P.parts.push({ x: P.x + (Math.random() - .5) * 8, y: P.y - 6 + (Math.random() - .5) * 8, vx: (Math.random() - .5) * 40, vy: -Math.random() * 40, life: 20, s: 2, c: meteor ? "#ff7b3d" : "#ffb347" });
   }
+
+  /* 回春术：按 K / ❤，消耗 15 魔力回复 45 生命 */
+  function healSpell() {
+    if (!P.skills.includes("回春术")) { notice("尚未学会回春术（医师剧情后获得）"); return; }
+    if (P.healCd > 0) { notice("回春术冷却中"); return; }
+    if (P.mp < 15) { notice("魔力不足（回春术消耗 15 点）"); return; }
+    P.mp -= 15; P.healCd = 3;
+    P.hp = Math.min(P.maxHp, P.hp + 45);
+    float("+45", P.x, P.y - 30, "#7fd6a3");
+    for (let i = 0; i < 10; i++) P.parts.push({ x: P.x + (Math.random() - .5) * 24, y: P.y - (Math.random() * 30), vx: 0, vy: -30, life: 26, s: 2, c: "#9be6b8" });
+    updateHUD();
+  }
+
+  function npcVisible(n) { return !n.showFlag || P.flags[n.showFlag]; }
 
   function spawnEnemy(type, x, y) {
     const def = S.npcs[type] || S.npcs.soldier;
-    P.enemies.push({ type, x, y, hp: def.hp, maxHp: def.hp, color: def.color, dir: 2, anim: 0, atkCd: 0, burn: 0, burnT: 0 });
+    P.enemies.push({ type, x, y, hp: def.hp, maxHp: def.hp, dmg: def.atk || 6, color: def.color, dir: 2, anim: 0, atkCd: 0, burn: 0, burnT: 0 });
   }
+
+  /* 击杀经验 / 掉落表 */
+  const XP_TABLE = { cori: 23.2, leader: 120, archer: 80, official: 158, wolf: 150, owl: 300,
+    evan: 170, giles: 210, mody: 150, oum: 160, mageR: 158, mageB: 158,
+    esther: 420, logan: 130, rider: 45, sage: 900 };
+  const DROP_TABLE = { cori: ["robe", "potion", "badge"], leader: ["potion"], archer: ["arrow"],
+    wolf: ["core2"], owl: ["core2", "nivia"], evan: ["potion"], giles: ["potion"],
+    mody: ["potion"], oum: ["potion", "silver"], mageR: ["potion"], mageB: ["potion", "silver"],
+    esther: ["potion"], logan: ["potion", "silver"], rider: ["silver"], official: ["potion", "badge", "silver"] };
 
   function damageEnemy(e, dmg, burnT) {
     e.hp -= dmg;
@@ -552,27 +703,43 @@
     const idx = P.enemies.indexOf(e);
     if (idx >= 0) P.enemies.splice(idx, 1);
     // 自动掉落并自动拾取：击杀瞬间物品直接进背包
-    const drops = e.type === "cori" ? ["robe", "potion", "badge"] :
-                  (e.type === "official" ? ["potion", "badge", "silver"] :
-                  (e.type === "leader" ? ["potion"] : (e.type === "archer" ? ["arrow"] : ["potion", "silver"])));
+    const drops = DROP_TABLE[e.type] || ["potion", "silver"];
     drops.forEach(addItem);
     if (!P.quests.q1) P.quests.q1 = { id: "q1", done: false, objectives: {} };
     P.quests.q1.objectives.loot = true;
     updateHUD();
     float("掉落：" + drops.map(i => S.items[i].name).join("、"), e.x, e.y - 58, "#a9e6ff");
     notice("自动拾取：" + drops.map(i => S.items[i].name).join("、"));
-    // 尸体保留，留一点银币当翻找彩蛋
     P.corpses.push({ x: e.x, y: e.y, color: e.color, type: e.type, looted: false, items: ["silver"] });
-    const xp = e.type === "cori" ? 23.2 :
-               (e.type === "leader" ? 120 :
-               (e.type === "archer" ? 80 :
-               (e.type === "official" ? 158 : 11.6)));
+    const xp = XP_TABLE[e.type] || 11.6;
     gainXp(xp);
     float("经验+" + xp, e.x, e.y - 48, "#c9a227");
-    if (P.enemies.length === 0 && P.flags.hunterFight && !P.flags.hunterFightDone) {
+    /* ---- 剧情链触发 ---- */
+    const alive = P.enemies.length;
+    if (e.type === "wolf" && !P.flags.wolfDead) {
+      P.flags.wolfDead = true; queueScript("merchantsCome");
+    } else if (alive === 0 && P.flags.tideFight && !P.flags.tideDone) {
+      P.flags.tideDone = true; queueScript("q8Done");
+    } else if (alive === 0 && P.flags.trioFight && !P.flags.trioDone) {
+      P.flags.trioDone = true; queueScript("moonLetter");
+    } else if (e.type === "oum" && !P.flags.oumDone) {
+      P.flags.oumDone = true; queueScript("q10Done");
+    } else if (alive === 0 && P.flags.siege1Fight && !P.flags.siege1Done) {
+      P.flags.siege1Done = true; queueScript("siegeWave2");
+    } else if (alive === 0 && P.flags.siege2Fight && !P.flags.siege2Done) {
+      P.flags.siege2Done = true; queueScript("moonWell");
+    } else if (alive === 0 && P.flags.innFight && !P.flags.innDone) {
+      P.flags.innDone = true; queueScript("estherCome");
+    } else if (e.type === "esther" && !P.flags.estherDone) {
+      P.flags.estherDone = true; queueScript("conspiracy");
+    } else if (alive === 0 && P.flags.ridersFight && !P.flags.ridersDone) {
+      P.flags.ridersDone = true; queueScript("q14Done");
+    } else if (e.type === "sage" && !P.flags.sageDone) {
+      P.flags.sageDone = true; queueScript("ending");
+    } else if (alive === 0 && P.flags.hunterFight && !P.flags.hunterFightDone) {
       P.flags.hunterFightDone = true;
       queueScript("hunterKilled");
-    } else if (P.enemies.length === 0 && P.flags.fightStarted && !P.flags.afterFight) {
+    } else if (alive === 0 && P.flags.fightStarted && !P.flags.afterFight) {
       P.flags.afterFight = true;
       runScript("afterFight");
     }
@@ -616,10 +783,20 @@
       s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
       let hit = false;
       for (const e of P.enemies) {
-        if (dist(s, e) < 16) { damageEnemy(e, s.dmg, s.burnT); hit = true; break; }
+        if (dist(s, e) < 16) {
+          damageEnemy(e, s.dmg, s.burnT);
+          hit = true;
+          /* 火流星溅射：命中后对周围敌人造成 60% 伤害 */
+          if (s.meteor) {
+            for (const e2 of P.enemies.slice()) {
+              if (e2 !== e && dist(s, e2) < 46) damageEnemy(e2, s.dmg * .6, s.burnT * .5);
+            }
+          }
+          break;
+        }
       }
       if (!hit) for (const n of npcs) {
-        if (!n.dead && dist(s, n) < 16) { hurtVillager(n, s.dmg); hit = true; break; }
+        if (!n.dead && npcVisible(n) && dist(s, n) < 16) { hurtVillager(n, s.dmg); hit = true; break; }
       }
       if (hit || s.life <= 0 || solidAt(s.x - 2, s.y - 2, 4, 4) || tileAt(s.x, s.y) === 8) {
         for (let k = 0; k < 8; k++) P.parts.push({ x: s.x, y: s.y, vx: (Math.random() - .5) * 90, vy: (Math.random() - .5) * 90, life: 22, s: 3, c: k % 2 ? "#ffb347" : "#ff7b3d" });
@@ -641,8 +818,8 @@
         if (!solidAt(nx - 7, e.y - 10, 14, 12)) e.x = nx;
         if (!solidAt(e.x - 7, ny - 10, 14, 12)) e.y = ny;
       } else if (e.atkCd <= 0) {
-        e.atkCd = 1.8; P.hp = Math.max(0, P.hp - 6);
-        float("-6", P.x, P.y - 30, "#e24b4a");
+        e.atkCd = 1.8; P.hp = Math.max(0, P.hp - (e.dmg || 6));
+        float("-" + (e.dmg || 6), P.x, P.y - 30, "#e24b4a");
       }
     }
     for (const n of npcs) {
@@ -690,10 +867,27 @@
       setTimeout(doTeleport, 1500);
       return;
     }
-    // 领地石台（第11章）
-    if (P.flags.swampOut && !P.flags.domainBuilt && Math.hypot(P.x - DOMAIN.x, P.y - DOMAIN.y) < 80) {
-      P.flags.domainBuilt = true;
-      runScript("buildDomain");
+    // 领地石台（第11章建立 / 第61章升级）
+    if (P.flags.swampOut && Math.hypot(P.x - DOMAIN.x, P.y - DOMAIN.y) < 80) {
+      if (!P.flags.domainBuilt) {
+        P.flags.domainBuilt = true;
+        runScript("buildDomain");
+      } else if (P.flags.domainBuilt && P.quests.q11 && P.quests.q11.done && !P.flags.domainLv2) {
+        const core = P.inv.find(i => i.id === "core2");
+        if (!core || core.count < 3) { notice("升级领地需要魔核×3（当前 " + (core ? core.count : 0) + "/3）。去北边森林净化浊化生物。"); return; }
+        core.count -= 3;
+        if (core.count <= 0) P.inv.splice(P.inv.indexOf(core), 1);
+        runScript("q12Upgrade");
+      } else {
+        notice("领地 Lv." + (P.flags.domainLv2 ? 2 : 1) + " · " + (P.flags.domainLv2 ? "月井储能 12000 · 居民 2/100" : "护盾 100100 · 繁荣 50"));
+      }
+      return;
+    }
+    // 星辰之塔塔门（终章）
+    if (Math.hypot(P.x - TOWER.x, P.y - TOWER.y) < 80) {
+      if (P.quests.q14 && P.quests.q14.done && !P.flags.sageFight) runScript("finalTower");
+      else if (!P.flags.sageFight) notice("塔门紧闭。锁链上刻着：金穗月 30 日开启。");
+      else notice("塔顶的方向传来法阵的嗡鸣。");
       return;
     }
     const h = nearest(P.herbs.filter(x => !P.interactedHerbs[x.id]), 44);
@@ -712,9 +906,18 @@
       }
       return;
     }
-    const n = npcs.filter(x => !x.dead).sort((a, b) => dist(P, a) - dist(P, b))[0];
+    const n = npcs.filter(x => !x.dead && npcVisible(x)).sort((a, b) => dist(P, a) - dist(P, b))[0];
     if (n && dist(P, n) < 52) {
-      if (n.name === "老约翰") {
+      if (n.id === "benita") {
+        if (P.quests.q9 && !P.quests.q9.done) runScript("benitaHeal");
+        else say("贝尼塔", "药草铺随时欢迎您……镇长府的公文也都盖好了章。希尔娜要是能看到今天就好了。");
+      } else if (n.id === "hammer" || n.id === "copper") {
+        say(n.name, n.id === "hammer" ? "魔核收购价又涨了！尼维亚之石您随便净化，我们包圆！" : "算盘从不骗人。骗人的从来只有我哥。");
+      } else if (n.id === "sylvia") {
+        say("西尔维亚", "元素之心在月井里睡得很好。等它们全部醒来——就是攻打法师协会的日子。");
+      } else if (n.id === "dariian") {
+        say("达里安", "会议邀请函我帮你仿了一份真的。放心，骗术 Lv.12 的出品，从不脸红。");
+      } else if (n.name === "老约翰") {
         if (!P.flags.villageEntered) {
           P.flags.villageEntered = true;
           markObj("q2", "enter", true);
@@ -906,7 +1109,8 @@
     $("fearline").textContent = "恐惧值 " + P.fear + " · " + (P.wanted ? "通缉中" : "平民 " + npcs.filter(n => !n.dead && n.type === "villager").length + " 在世");
     const dl = $("domainline");
     if (dl) {
-      if (P.flags.domainBuilt) { dl.hidden = false; dl.textContent = "领地 Lv.1 · 护盾 100100 · 繁荣 50"; }
+      if (P.flags.domainLv2) { dl.hidden = false; dl.textContent = "领地 Lv.2 · 护盾 1000/1000 · 月井 ✓ · 居民 2/100"; }
+      else if (P.flags.domainBuilt) { dl.hidden = false; dl.textContent = "领地 Lv.1 · 护盾 100100 · 繁荣 50"; }
       else dl.hidden = true;
     }
     // 任务栏显示「进度最靠后之后的第一条未完成任务」，避免卡在已跳过的旧任务上
@@ -994,6 +1198,31 @@
       } else if (P.flags.fightStarted && !P.flags.afterFight) {
         spawnEnemy("cori", ARENA.x, ARENA.y + 6);
       }
+      /* 后续篇章：读档时恢复未打完的战斗波次，避免任务卡死 */
+      const at = (type, tx, ty) => spawnEnemy(type, tx * T + 16, ty * T + 20);
+      if (P.flags.sageFight && !P.flags.sageDone) {
+        at("sage", 75, 5); at("mageB", 73, 6); at("mageB", 77, 6);
+      } else if (P.flags.ridersFight && !P.flags.ridersDone) {
+        at("logan", 44, 32); at("rider", 42, 33); at("rider", 46, 33); at("rider", 44, 35);
+      } else if (P.flags.estherFight && !P.flags.estherDone) {
+        at("esther", 65, 47);
+      } else if (P.flags.innFight && !P.flags.innDone) {
+        at("mageR", 62, 45); at("mageR", 64, 46); at("mageR", 66, 45);
+        at("mageB", 63, 47); at("mageB", 65, 47); at("mageB", 67, 47);
+        at("mageB", 64, 49); at("mageB", 66, 49);
+      } else if (P.flags.siege2Fight && !P.flags.siege2Done) {
+        at("mageB", 12, 41); at("mageB", 20, 42); at("mageR", 15, 45); at("mageR", 17, 45);
+      } else if (P.flags.siege1Fight && !P.flags.siege1Done) {
+        at("mageR", 14, 42); at("mageR", 18, 43); at("mageR", 16, 44);
+      } else if (P.flags.oumFight && !P.flags.oumDone) {
+        at("oum", 66, 30);
+      } else if (P.flags.trioFight && !P.flags.trioDone) {
+        at("evan", 62, 23); at("giles", 66, 26); at("mody", 69, 23);
+      } else if (P.flags.tideFight && !P.flags.tideDone) {
+        at("owl", 40, 7); at("wolf", 44, 10); at("wolf", 33, 9);
+      } else if (P.flags.wolfFight && !P.flags.wolfDead) {
+        at("wolf", 36, 10);
+      }
       P.hp = P.maxHp;
       notice("已读档");
       updateHUD();
@@ -1012,6 +1241,7 @@
         P.mp = Math.min(P.maxMp, P.mp + dt * 3);
         if (P.hp < P.maxHp && !P.wanted) P.hp = Math.min(P.maxHp, P.hp + dt * .8);
       }
+      if (P.healCd > 0) P.healCd -= dt;
       if (P.mins >= 1440) { P.mins -= 1440; P.day++; }
       if (!P.moonDone && (P.mins > 20 * 60 || P.mins < 6 * 60)) {
         P.moonDone = true; runScript("silverMoon");
@@ -1036,6 +1266,41 @@
       if (P.flags.teleported && !P.flags.swampOut && !dialogueOpen && P.y < 38 * T) {
         P.flags.swampOut = true; P.flags.swampUnlocked = true;
         runScript("swampOut");
+      }
+      /* ===== 第12章起：剧情触发链 ===== */
+      // q8 开始（领地建成后）
+      if (P.quests.q7 && P.quests.q7.done && !P.flags.q8Started) {
+        P.flags.q8Started = true; queueScript("q8Start");
+      }
+      // 北部森林：浊化狼（只触发一次）
+      if (P.flags.q8Started && !P.flags.wolfIntroDone && !dialogueOpen && !scriptQueue.length &&
+          P.y < 14 * T && P.x > 28 * T && P.x < 47 * T) {
+        P.flags.wolfIntroDone = true;
+        runScript("wolfIntro");
+      }
+      // 青河镇：贝尼塔
+      if (P.quests.q8 && P.quests.q8.done && !P.flags.benitaMet &&
+          P.x > 59 * T && P.y > 19 * T && P.y < 32 * T) {
+        P.flags.benitaMet = true;
+        runScript("benitaIntro");
+      }
+      // 歪脖子橡树：西尔维亚
+      if (P.quests.q10 && P.quests.q10.done && !P.flags.sylviaMet && !dialogueOpen &&
+          dist(P, OAK) < 90) {
+        P.flags.sylviaMet = true; P.flags.sylviaHere = true;
+        runScript("sylviaMeet");
+      }
+      // 契索城：达里安
+      if (P.quests.q12 && P.quests.q12.done && !P.flags.dariianMet &&
+          P.x > 58 * T && P.y > 41 * T) {
+        P.flags.dariianMet = true; P.flags.dariianHere = true;
+        runScript("dariianIntro");
+      }
+      // 村口：佩瓦镇骑兵
+      if (P.quests.q13 && P.quests.q13.done && !P.flags.loganMet &&
+          Math.hypot(P.x - 45 * T, P.y - 31 * T) < 100) {
+        P.flags.loganMet = true;
+        runScript("ridersCome");
       }
       checkProgress();
       updateHUD();
