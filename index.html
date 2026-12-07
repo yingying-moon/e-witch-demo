@@ -2,7 +2,13 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#6a4f8c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="灾厄女巫">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>艾尔德兰：不灭之月 · 灾厄女巫 前3章试玩</title>
 <style>
   * { box-sizing: border-box; }
@@ -18,13 +24,13 @@
   }
   #wrap {
     position: relative;
-    width: 100vw; height: 56.25vw;
-    max-height: 100vh; max-width: 177.777vh;
+    width: 100vw; height: 100vh;
     background: #2a2438;
     box-shadow: 0 0 40px rgba(0,0,0,.6);
   }
   canvas {
     display: block; width: 100%; height: 100%;
+    object-fit: fill;
     image-rendering: pixelated; image-rendering: crisp-edges;
   }
   .layer {
@@ -156,25 +162,28 @@
     transition: transform .05s;
   }
   #tbtns {
-    position: absolute; right: 3%; bottom: 4%; width: 190px; height: 150px;
+    position: absolute; right: 2.5%; bottom: 4%; width: 210px; height: 180px;
     pointer-events: none;
   }
   .tb {
     position: absolute; border-radius: 50%; pointer-events: auto; touch-action: none;
-    display: flex; align-items: center; justify-content: center;
-    background: rgba(60,46,88,.82); border: 2px solid #b9a6e8;
-    color: #fff; font-size: 19px; user-select: none; -webkit-user-select: none;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(60,46,88,.8); border: 2px solid #b9a6e8;
+    color: #fff; font-size: 20px; user-select: none; -webkit-user-select: none;
+    line-height: 1;
   }
-  .tb:active { background: rgba(138,115,196,.95); }
-  .tb small { display:block; font-size:9px; color:#e8dcff; position:absolute; bottom:3px; }
-  #tbFire { width: 72px; height: 72px; right: 0; bottom: 0; font-size: 26px; }
-  #tbId   { width: 54px; height: 54px; right: 80px; bottom: 6px; }
-  #tbAct  { width: 54px; height: 54px; right: 8px;  bottom: 80px; }
-  #tbLoot { width: 54px; height: 54px; right: 80px; bottom: 68px; }
+  .tb:active { background: rgba(138,115,196,.95); transform: scale(.94); }
+  .tb small { font-size: 9px; color: #e8dcff; margin-top: 3px; }
+  /* 弧形排布：火球最大在最右下，其余沿弧线分散 */
+  #tbFire { width: 68px; height: 68px; right: 0;    bottom: 0;   font-size: 27px; border-color:#e0b0ff; }
+  #tbAct  { width: 50px; height: 50px; right: 6px;  bottom: 84px; }
+  #tbId   { width: 50px; height: 50px; right: 74px; bottom: 60px; }
+  #tbLoot { width: 50px; height: 50px; right: 110px;bottom: 6px;  }
+  /* 小功能键移到左上角下方，避免和技能挤在一起 */
   #tbmisc {
-    position: absolute; right: 3%; top: 172px; display: flex; gap: 6px; pointer-events: auto;
+    position: absolute; left: 3%; top: 132px; display: flex; gap: 8px; pointer-events: auto;
   }
-  #tbmisc .tb { position: static; width: 44px; height: 44px; font-size: 12px; }
+  #tbmisc .tb { position: static; width: 42px; height: 42px; font-size: 15px; }
   #rotate {
     display: none; position: absolute; inset: 0; z-index: 40;
     background: #1a1620; align-items: center; justify-content: center;
@@ -234,6 +243,7 @@
         <div class="tb" id="tbBag">🎒</div>
         <div class="tb" id="tbSave">💾</div>
         <div class="tb" id="tbLoad">↩</div>
+        <div class="tb" id="tbInstall" style="display:none">📲</div>
       </div>
     </div>
 
@@ -260,6 +270,9 @@
           你的名字：<input id="nameInput" value="巫尧" maxlength="10">
         </div>
         <button class="btn" id="startBtn">立即下载</button>
+        <div id="installTip" style="margin-top:18px;font-size:11px;color:#a99cc4;line-height:1.7">
+          手机玩家：浏览器菜单 → 「添加到主屏幕」/「安装应用」，即可像 App 一样全屏游玩
+        </div>
       </div>
     </div>
 
