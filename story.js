@@ -56,9 +56,9 @@ window.STORY = {
       id: "q1",
       chapter: 3,
       title: "战利品",
-      desc: "这个世界的怪不自动掉装备，得自己走过去翻。真实，但也确实麻烦。",
+      desc: "击杀敌人后掉落物会自动拾取。剩下的，就是鉴定这些来路不明的东西。",
       objectives: [
-        { id: "loot",     text: "翻找科里的尸体" },
+        { id: "loot",     text: "收集战斗掉落的物品（自动完成）" },
         { id: "identify", text: "使用鉴定术识别一件物品" }
       ],
       reward: { xp: 12, items: ["robe", "potion"] },
@@ -123,23 +123,22 @@ window.STORY = {
       { t:"narr",  text:"火球穿过他的胸膛，留下粒子们兴奋地舞动。" },
       { t:"say",   who:"科里", text:"你敢杀我，整个法师协会的人都会通缉你！" },
       { t:"narr",  text:"【击杀法师（学徒），经验+23.2】" },
-      { t:"narr",  text:"唯一不爽的是杀怪没有掉落物。得自己走过去翻。" },
+      { t:"narr",  text:"咦？掉落物直接飞进背包了。这个内测版本倒是挺贴心。" },
       { t:"obj",   quest:"q0", id:"escape", done:true },
       { t:"obj",   quest:"q0", id:"avoid",  done:true },
       { t:"reward",xp:200, skills:["鉴定术"], items:["core"], silver:20 },
       { t:"end",   quest:"q0" },
       { t:"say",   who:"系统", text:"任务完成：序章：新生。经验+200，鉴定术，领地核心×1，银币+20。" },
       { t:"narr",  text:"200点经验刚好够升一级。" },
-      { t:"say",   who:"系统", text:"新任务：战利品。目标：翻找科里的尸体。" }
+      { t:"say",   who:"系统", text:"新任务：战利品。技能【鉴定术】已解锁，按 Q 或点 🔍 识别背包里的物品。" }
     ],
 
-    /* 第4章：NPC视角过场 */
+    /* 第4章：NPC视角过场（不用黑屏，避免盖住对话让人以为卡死） */
     villageEnter: [
-      { t:"fade", out:true },
+      { t:"narr", text:"——老约翰视角——" },
       { t:"narr", text:"老约翰这辈子没见过这么邪门的事。" },
       { t:"narr", text:"那个女人是凭空出现的。就在村口那棵歪脖子橡树底下，空气扭曲了一下。" },
       { t:"narr", text:"他带着村里几个青壮去查看麦田，手里的榆木拐杖差点掉进路沟里。" },
-      { t:"fade", in:true },
       { t:"say",  who:"老约翰", text:"有气……应该没死，先抬回村里。" },
       { t:"say",  who:"士兵",   text:"净化税！今年浊化严重，每家三个银币，少一个子儿就拿人来抵！" },
       { t:"say",  who:"科里",   text:"我要的风语草呢？连这点小事都办不好吗？" },
