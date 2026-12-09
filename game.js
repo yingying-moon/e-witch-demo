@@ -19,6 +19,57 @@
   const INN = { x: 65 * T, y: 47 * T };                // 契索城酒馆（东南）
   const OAK = { x: 30 * T + 16, y: 27 * T + 16 };      // 歪脖子橡树（精灵剧情）
   const TOWER = { x: 76 * T + 16, y: 9 * T + 16 };     // 星辰之塔塔门（东北）
+
+  /* 传送锚点：走到附近点亮一次，之后可从传送地图直接过去 */
+  const ANCHORS = [
+    { id: "arena",   name: "灰烬村 · 刑场",   x: ARENA.x + 40,   y: ARENA.y + 92 },
+    { id: "village", name: "灰烬村 · 村口",   x: 35 * T + 16,    y: 32 * T + 16 },
+    { id: "forest",  name: "月光森林",        x: 38 * T,         y: 9 * T },
+    { id: "camp",    name: "猎巫人营地",      x: CAMP.x,         y: CAMP.y + 30 },
+    { id: "domain",  name: "领地 · 沼泽高地", x: DOMAIN.x,       y: DOMAIN.y + 16 },
+    { id: "town",    name: "青河镇",          x: 66 * T,         y: 25 * T },
+    { id: "city",    name: "契索城",          x: 68 * T,         y: 47 * T },
+    { id: "tower",   name: "星辰之塔",        x: TOWER.x,        y: TOWER.y + 40 }
+  ];
+  const REGIONS = [
+    { name: "星辰之塔",   test: (x, y) => x > 70 * T && y < 19 * T },
+    { name: "月光森林",   test: (x, y) => y < 14 * T && x > 28 * T && x < 48 * T },
+    { name: "青河镇",     test: (x, y) => x > 59 * T && x < 74 * T && y > 19 * T && y < 32 * T },
+    { name: "契索城",     test: (x, y) => x > 60 * T && y > 41 * T },
+    { name: "猎巫人营地", test: (x, y) => x > 45 * T && x < 55 * T && y > 19 * T && y < 34 * T },
+    { name: "领地 · 沼泽高地", test: (x, y) => x > 12 * T && x < 22 * T && y > 34 * T && y < 41 * T },
+    { name: "黑泥沼泽",   test: (x, y) => x < 21 * T && y > 40 * T },
+    { name: "灰烬村",     test: (x, y) => x > 24 * T && x < 47 * T && y > 13 * T && y < 40 * T },
+    { name: "艾尔德兰荒野", test: () => true }
+  ];
+  function regionAt(x, y) { for (const r of REGIONS) if (r.test(x, y)) return r.name; return "艾尔德兰荒野"; }
+
+  /* 每个任务的路线指引目标（动态覆盖优先） */
+  function questTarget(qid) {
+    const at = (tx, ty, label) => ({ x: tx * T + 16, y: ty * T + 20, label });
+    const map = {
+      q0: at(36, 17, "火刑架"), q2: at(32, 19, "老约翰"),
+      q4: { x: CAMP.x, y: CAMP.y, label: "猎巫人营地" },
+      q5: { x: CAMP.x, y: CAMP.y, label: "马库斯与艾登" },
+      q6: { x: CAMP.x, y: CAMP.y - 30, label: "传送符石 · 篝火" },
+      q7: { x: DOMAIN.x, y: DOMAIN.y, label: "领地选址" },
+      q8: at(38, 9, "月光森林"), q9: at(63, 26, "医师贝尼塔"),
+      q10: at(66, 25, "青河镇"), q11: { x: OAK.x, y: OAK.y, label: "歪脖子橡树" },
+      q12: { x: DOMAIN.x, y: DOMAIN.y, label: "领地石台" },
+      q13: at(65, 47, "契索城 · 达里安"), q14: at(45, 31, "村口土路"),
+      q15: { x: TOWER.x, y: TOWER.y, label: "星辰之塔" }
+    };
+    if (map[qid]) return map[qid];
+    if (qid === "q3") {
+      const h = P.herbs.find(x => !P.interactedHerbs[x.id]);
+      if (h) return { x: h.x, y: h.y, label: "未采集的植物" };
+    }
+    if (qid === "q1") {
+      const e = P.enemies[0];
+      if (e) return { x: e.x, y: e.y, label: "敌人" };
+    }
+    return null;
+  }
   ctx.imageSmoothingEnabled = false;
 
   const $ = id => document.getElementById(id);
@@ -53,8 +104,12 @@
     day: 1, mins: 12 * 60,
     inv: [], identified: {}, skills: ["火球术"], flags: {}, plantKinds: {},
     quests: {}, corpses: [], enemies: [], shots: [], parts: [], floats: [],
-    herbs: [], interactedHerbs: {}, moonDone: false, healCd: 0
+    herbs: [], interactedHerbs: {}, moonDone: false, healCd: 0,
+    anchors: {}  // 已点亮的传送锚点 { id: true }
   };
+  const miniCv = document.getElementById("minimap");
+  const mctx = miniCv ? miniCv.getContext("2d") : null;
+  if (mctx) mctx.imageSmoothingEnabled = false;
 
   let tiles = [], solids = [], decor = [], npcs = [];
 
@@ -193,6 +248,7 @@
     npcs.push({ id: "dariian", type: "npc", name: "达里安",
       x: 60 * T + 16, y: 47 * T + 20, hp: 70, maxHp: 70, sprite: "mage", scale: .48,
       dir: 1, anim: 0, fleeing: false, dead: false, showFlag: "dariianHere" });
+    rebuildMinimapBase();
   }
 
   function solidAt(x, y, w, h) {
@@ -210,20 +266,46 @@
   function box(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
 
   function drawTile(tx, ty, t, sx, sy) {
-    const cols = ["#628f57", "#a8916b", "#3f6f9e", "#3f7d59", "#6b5c48", "#7a6a58", "#8b7b62", "#6b5f52", "#4c3f52", "#8b7f6e"];
-    box(sx, sy, T, T, cols[t] || "#628f57");
-    const v = rnd(tx, ty);
-    if (t === 0) {
-      box(sx + (v * 22 | 0), sy + (rnd(ty, tx) * 22 | 0), 3, 2, v > .5 ? "#6fa363" : "#537f4a");
-      if (v > .86) box(sx + 10, sy + 18, 2, 4, "#e8d99a");
+    const v = rnd(tx, ty), v2 = rnd(ty + 7, tx + 3), v3 = rnd(tx + 11, ty + 5);
+    if (t === 0 || t === 3) {
+      // 草地 / 森林空地：底色 + 明暗草皮块 + 草叶簇 + 零星小花
+      const base = t === 3 ? "#3f7d59" : "#628f57";
+      const shade = t === 3 ? "#356b4b" : "#577f4e";
+      const light = t === 3 ? "#4b9068" : "#6d9c60";
+      box(sx, sy, T, T, base);
+      box(sx, sy, T, 2, shade);
+      box(sx, sy + T - 2, T, 2, shade);
+      if (v > .35) box(sx + 2, sy + 4, 12, 9, v > .7 ? light : shade);
+      if (v2 > .5) box(sx + 16, sy + 17, 13, 11, v2 > .8 ? light : shade);
+      // 草叶（三两根小竖线）
+      const gx = sx + 4 + ((v * 20) | 0), gy = sy + 6 + ((v2 * 18) | 0);
+      box(gx, gy, 1, 4, "#7fb06a"); box(gx + 2, gy + 1, 1, 3, "#53834a"); box(gx + 4, gy, 1, 3, "#7fb06a");
+      if (v3 > .82) { box(gx + 9, gy + 2, 2, 2, v3 > .92 ? "#f2d36a" : "#e8a8d8"); }
     } else if (t === 1) {
-      box(sx + 4, sy + 6, 4, 2, "#b8a17e");
-      box(sx + 20, sy + 22, 5, 2, "#93805e");
+      // 泥路：底色 + 细碎砂石 + 浅色车辙
+      box(sx, sy, T, T, "#a8916b");
+      box(sx, sy, T, 2, "#9c8560");
+      box(sx + 2 + ((v * 8) | 0), sy + 5, 4, 2, "#bea983");
+      box(sx + 14 + ((v2 * 10) | 0), sy + 19, 5, 2, "#96805e");
+      box(sx + (v3 * 26 | 0), sy + (v * 24 | 0), 2, 2, "#7d6a4e");
+      if (v > .7) box(sx + 10, sy + 12, 2, 2, "#d0bd97");
     } else if (t === 2) {
-      box(sx + 6 + ((gameTime * 12 | 0) % 8), sy + 12, 8, 1, "#6a9cc8");
+      // 水：底色 + 流动波纹 + 高光
+      box(sx, sy, T, T, "#3f6f9e");
+      const ph = (gameTime * 14 | 0) % 20;
+      box(sx + 3 + ph, sy + 9, 9, 1, "#6a9cc8");
+      box(sx + 14 - ph * .5, sy + 20, 8, 1, "#5b8fbd");
+      if (v > .8) box(sx + 6, sy + 25, 3, 1, "#a9d2ef");
     } else if (t === 8) {
-      box(sx + 8, sy + 10, 10, 3, "#5a4a60");
-      box(sx + 18, sy + 24, 6, 2, "#3d3244");
+      // 黑泥沼泽：暗紫泥 + 气泡 + 黏液拉丝
+      box(sx, sy, T, T, "#4c3f52");
+      box(sx + 4, sy + 6, 12, 4, "#5a4a60");
+      box(sx + 18, sy + 20, 9, 3, "#3d3244");
+      const bub = (gameTime * 6 + v * 10 | 0) % 5;
+      box(sx + 8 + ((v2 * 12) | 0), sy + 14 - bub, 3, 3, "#6b5a72");
+      if (v3 > .75) box(sx + 22, sy + 8, 2, 6, "#7a5f8c");
+    } else {
+      box(sx, sy, T, T, "#6b5c48");
     }
   }
 
@@ -386,6 +468,11 @@
 
   /* 用提供的形象图绘制角色；脚底对齐 (cx, cy)，朝左时水平翻转 */
   function drawSprite(key, cx, cy, dir, scale, hostile) {
+    // 脚底椭圆投影，让角色"落"在地面上更有立体感
+    ctx.fillStyle = "rgba(20,14,28,0.28)";
+    ctx.beginPath();
+    ctx.ellipse(Math.round(cx), Math.round(cy + 2), 9, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
     const img = SPRITES[key];
     if (!img) { drawChar(cx, cy, dir, 0, "#6a4f8c", "#3a2f45", hostile); return; }
     const s = scale || 0.5;
@@ -500,6 +587,8 @@
       ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
       ctx.fillStyle = f.c; ctx.fillText(f.txt, f.x, f.y); ctx.globalAlpha = 1;
     }
+    drawQuestGuide();
+    drawAnchors();
     ctx.restore();
 
     if (P.mins > 20 * 60 || P.mins < 6 * 60) {
@@ -517,6 +606,118 @@
     box(x, y, w, h, "#241d2e"); box(x, y, Math.max(0, w * r), h, c);
   }
 
+  /* 任务路线指引：在目标处画脉冲光圈 + 上升光柱 + 浮动箭头 */
+  function drawQuestGuide() {
+    if (!P.started || dialogueOpen || choiceOpen) return;
+    const q = currentQuest();
+    if (!q) return;
+    const t = questTarget(q.id);
+    if (!t) return;
+    const gx = t.x, gy = t.y;
+    const bob = Math.sin(gameTime * 3) * 4;
+    const pulse = .5 + .5 * Math.sin(gameTime * 4);
+    // 地面光圈
+    ctx.save();
+    ctx.globalAlpha = .35 + .3 * pulse;
+    ctx.strokeStyle = "#ffe9a8"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(gx, gy, 16 + pulse * 6, 6 + pulse * 2, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = .18;
+    ctx.fillStyle = "#ffe9a8";
+    ctx.beginPath(); ctx.ellipse(gx, gy, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+    // 上升光柱
+    ctx.globalAlpha = .12 + .08 * pulse;
+    ctx.fillStyle = "#ffe9a8";
+    ctx.fillRect(gx - 6, gy - 90, 12, 90);
+    ctx.restore();
+    // 顶部浮动箭头（向下）
+    const ay = gy - 92 + bob;
+    ctx.fillStyle = "#ffe9a8";
+    ctx.beginPath();
+    ctx.moveTo(gx - 7, ay); ctx.lineTo(gx + 7, ay); ctx.lineTo(gx, ay + 10);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(40,30,16,.85)";
+    ctx.font = "10px sans-serif"; ctx.textAlign = "center";
+    const label = t.label || "任务目标";
+    const tw = ctx.measureText(label).width + 10;
+    ctx.fillRect(gx - tw / 2, ay - 16, tw, 14);
+    ctx.fillStyle = "#ffe9a8"; ctx.fillText(label, gx, ay - 6);
+  }
+
+  /* 传送锚点：世界中的石碑，未点亮灰、点亮后泛青蓝光 */
+  function drawAnchors() {
+    for (const a of ANCHORS) {
+      if (a.x < 0 || a.y < 0 || a.x > PW || a.y > PH) continue;
+      const on = !!P.anchors[a.id];
+      const x = a.x, y = a.y;
+      // 石碑底座
+      box(x - 9, y - 2, 18, 6, "#5a5266");
+      box(x - 6, y - 22, 12, 21, on ? "#4a6b86" : "#5c5666");
+      box(x - 7, y - 24, 14, 4, on ? "#7fb0d8" : "#6b6578");
+      if (on) {
+        const glow = .55 + .45 * Math.sin(gameTime * 3 + a.x);
+        ctx.globalAlpha = .4 + .4 * glow;
+        box(x - 3, y - 20, 6, 14, "#a9e6ff");
+        box(x - 5, y - 27, 10, 3, "#c9f0ff");
+        ctx.globalAlpha = 1;
+        // 悬浮光点
+        ctx.fillStyle = "#c9f0ff";
+        ctx.beginPath(); ctx.arc(x, y - 32 + Math.sin(gameTime * 2) * 3, 2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        box(x - 2, y - 18, 4, 10, "#45404e");
+      }
+    }
+  }
+
+  /* ---------------- 小地图 ---------------- */
+  const MM_COLORS = { 0: "#628f57", 1: "#a8916b", 2: "#4a7ba8", 3: "#3f7d59", 8: "#4c3f52" };
+  let lastRegion = "";
+  const mmBase = document.createElement("canvas");
+  mmBase.width = 150; mmBase.height = 105;
+  const mbctx = mmBase.getContext("2d");
+  function rebuildMinimapBase() {
+    if (!mbctx) return;
+    const mw = mmBase.width, mh = mmBase.height;
+    const sx = mw / MW, sy = mh / MH;
+    mbctx.fillStyle = "#2a2438"; mbctx.fillRect(0, 0, mw, mh);
+    for (let y = 0; y < MH; y++) {
+      for (let x = 0; x < MW; x++) {
+        mbctx.fillStyle = MM_COLORS[tiles[y] ? tiles[y][x] : 0] || "#628f57";
+        mbctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
+      }
+    }
+  }
+  function drawMinimap() {
+    if (!mctx) return;
+    const mw = miniCv.width, mh = miniCv.height;
+    const sx = mw / MW, sy = mh / MH; // 1.875 / 1.875
+    mctx.drawImage(mmBase, 0, 0);
+    // 锚点
+    for (const a of ANCHORS) {
+      const ax = a.x / T * sx, ay = a.y / T * sy;
+      mctx.fillStyle = P.anchors[a.id] ? "#a9e6ff" : "#6f6a78";
+      mctx.fillRect(ax - 2, ay - 2, 4, 4);
+    }
+    // 任务目标（闪烁红点）
+    const q = currentQuest();
+    if (q) {
+      const t = questTarget(q.id);
+      if (t) {
+        const tx = t.x / T * sx, ty = t.y / T * sy;
+        mctx.fillStyle = (gameTime * 4 | 0) % 2 ? "#ff6b6b" : "#ffe9a8";
+        mctx.beginPath(); mctx.arc(tx, ty, 3.2, 0, Math.PI * 2); mctx.fill();
+      }
+    }
+    // 玩家（白点 + 视野框）
+    const px = P.x / T * sx, py = P.y / T * sy;
+    mctx.strokeStyle = "rgba(255,255,255,.35)"; mctx.lineWidth = 1;
+    mctx.strokeRect(px - (W / T / 2) * sx, py - (H / T / 2) * sy, (W / T) * sx, (H / T) * sy);
+    mctx.fillStyle = "#ffffff";
+    mctx.beginPath(); mctx.arc(px, py, 3, 0, Math.PI * 2); mctx.fill();
+    // 地区名
+    const rn = regionAt(P.x, P.y);
+    if (rn !== lastRegion) { lastRegion = rn; $("regionName").textContent = rn; }
+  }
+
   /* ---------------- 输入与移动 ---------------- */
   document.addEventListener("keydown", e => {
     const k = e.key.toLowerCase();
@@ -526,8 +727,13 @@
       if (dialogueOpen && !choiceOpen) { advanceScript(); return; }
     }
     if (!P.started) return;
-    if (k === "escape") { toggleInv(); return; }
-    if ($("inventory").style.display === "flex") return;
+    if (k === "escape") {
+      if ($("teleport").style.display === "flex") closeTeleport();
+      else toggleInv();
+      return;
+    }
+    if (k === "m") { toggleTeleport(); return; }
+    if ($("inventory").style.display === "flex" || $("teleport").style.display === "flex") return;
     if (dialogueOpen || choiceOpen) return;
     if (k === "j") fireball();
     if (k === "q") identify();
@@ -578,6 +784,7 @@
   tap("tbAct",  () => { if (P.started && !dialogueOpen && !choiceOpen) interact(); });
   tap("tbLoot", () => { if (P.started && !dialogueOpen && !choiceOpen) loot(); });
   tap("tbBag",  toggleInv);
+  tap("tbMap",  toggleTeleport);
   tap("tbHeal", () => { if (P.started && !dialogueOpen && !choiceOpen) healSpell(); });
   tap("tbSave", () => { if (P.started) save(); });
   tap("tbLoad", () => { if (P.started) load(); });
@@ -587,6 +794,10 @@
   invClose.addEventListener("click", e => { e.preventDefault(); closeInv(); });
   invClose.addEventListener("touchstart", e => { e.preventDefault(); closeInv(); }, { passive: false });
   $("inventory").addEventListener("click", e => { if (e.target.id === "inventory") closeInv(); });
+  const tpClose = $("tpClose");
+  tpClose.addEventListener("click", e => { e.preventDefault(); closeTeleport(); });
+  tpClose.addEventListener("touchstart", e => { e.preventDefault(); closeTeleport(); }, { passive: false });
+  $("teleport").addEventListener("click", e => { if (e.target.id === "teleport") closeTeleport(); });
   $("dialogue").addEventListener("touchstart", e => {
     e.preventDefault();
     if (dialogueOpen && !choiceOpen) advanceScript();
@@ -595,7 +806,7 @@
   function healTest() { P.hp = P.maxHp; P.mp = P.maxMp; notice("调试：生命与魔力已回满"); }
 
   function move(dt) {
-    if (!P.started || dialogueOpen || choiceOpen || $("inventory").style.display === "flex") return;
+    if (!P.started || dialogueOpen || choiceOpen || $("inventory").style.display === "flex" || $("teleport").style.display === "flex") return;
     let dx = 0, dy = 0;
     if (keys["a"] || keys["arrowleft"]) dx -= 1;
     if (keys["d"] || keys["arrowright"]) dx += 1;
@@ -1098,6 +1309,13 @@
   }
 
   /* ---------------- HUD / 存档 ---------------- */
+  // 当前进行中的任务：进度最靠后的已完成任务之后的第一条未完成任务
+  function currentQuest() {
+    let lastDone = -1;
+    S.quests.forEach((x, i) => { if (P.quests[x.id] && P.quests[x.id].done) lastDone = i; });
+    return S.quests.find((x, i) => i > lastDone && !(P.quests[x.id] && P.quests[x.id].done)) || null;
+  }
+
   function updateHUD() {
     $("pname").textContent = P.name + " · Lv." + P.level;
     $("hpbar").style.width = (P.hp / P.maxHp * 100) + "%";
@@ -1114,9 +1332,7 @@
       else dl.hidden = true;
     }
     // 任务栏显示「进度最靠后之后的第一条未完成任务」，避免卡在已跳过的旧任务上
-    let lastDone = -1;
-    S.quests.forEach((x, i) => { if (P.quests[x.id] && P.quests[x.id].done) lastDone = i; });
-    const q = S.quests.find((x, i) => i > lastDone && !(P.quests[x.id] && P.quests[x.id].done));
+    const q = currentQuest();
     if (q) {
       const st = P.quests[q.id] ? P.quests[q.id].objectives : {};
       $("qtitle").textContent = "第" + q.chapter + "章 · " + q.title;
@@ -1154,6 +1370,48 @@
     renderInv();
   }
   function closeInv() { $("inventory").style.display = "none"; }
+
+  /* ---- 传送地图 ---- */
+  function toggleTeleport() {
+    const el = $("teleport");
+    if (el.style.display === "flex") { el.style.display = "none"; return; }
+    if (!P.started || dialogueOpen || choiceOpen || $("inventory").style.display === "flex") return;
+    el.style.display = "flex";
+    renderTeleport();
+  }
+  function closeTeleport() { $("teleport").style.display = "none"; }
+  function renderTeleport() {
+    const g = $("tpgrid"); g.innerHTML = "";
+    ANCHORS.forEach(a => {
+      const on = !!P.anchors[a.id];
+      const el = document.createElement("div");
+      el.className = "tpspot " + (on ? "unlocked" : "locked");
+      if (on && Math.hypot(P.x - a.x, P.y - a.y) < 44) el.className += " current";
+      el.innerHTML = '<span class="tpico">' + (on ? "✦" : "◇") + '</span>' + a.name +
+        (on ? '' : '<div style="font-size:10px;margin-top:3px;opacity:.7">尚未点亮 · 走到该地自动解锁</div>');
+      if (on) {
+        const go = e => { e.preventDefault(); teleportTo(a); };
+        el.addEventListener("click", go);
+        el.addEventListener("touchstart", go, { passive: false });
+      }
+      g.appendChild(el);
+    });
+  }
+  function teleportTo(a) {
+    if (!P.anchors[a.id]) return;
+    closeTeleport();
+    P.x = a.x; P.y = a.y;
+    // 传送落点若在实体内，向上找一小段空位
+    for (let i = 0; i < 4 && solidAt(P.x - 7, P.y - 10, 14, 12); i++) P.y -= T / 2;
+    for (let i = 0; i < 30; i++) {
+      P.parts.push({ x: P.x + (Math.random() - .5) * 50, y: P.y + (Math.random() - .5) * 40,
+        vx: (Math.random() - .5) * 80, vy: (Math.random() - .5) * 80, life: 30, s: 3,
+        c: i % 2 ? "#a9e6ff" : "#7fb0d8" });
+    }
+    notice("传送至：" + a.name);
+    save();
+  }
+
   function renderInv() {
     const g = $("invgrid"); g.innerHTML = "";
     if (!P.inv.length) { g.innerHTML = '<div style="grid-column:1/-1;color:#8f83a8;font-size:13px">背包是空的。去翻找尸体或拔草吧。</div>'; return; }
@@ -1175,7 +1433,7 @@
         fear: P.fear, wanted: P.wanted, wantedSpawned: P.wantedSpawned, day: P.day, mins: P.mins,
         inv: P.inv, identified: P.identified, skills: P.skills, flags: P.flags, quests: P.quests,
         corpses: P.corpses, herbs: P.interactedHerbs, moonDone: P.moonDone,
-        plantKinds: P.plantKinds
+        plantKinds: P.plantKinds, anchors: P.anchors
       };
       localStorage.setItem("eldoria_save", JSON.stringify(d));
       notice("已存档（按 R 读档可回到这里）");
@@ -1190,7 +1448,7 @@
         fear: d.fear, wanted: d.wanted, wantedSpawned: d.wantedSpawned, day: d.day, mins: d.mins,
         inv: d.inv, identified: d.identified || {}, skills: d.skills, flags: d.flags, quests: d.quests,
         corpses: d.corpses || [], interactedHerbs: d.herbs || {}, moonDone: d.moonDone,
-        plantKinds: d.plantKinds || {} });
+        plantKinds: d.plantKinds || {}, anchors: d.anchors || {} });
       P.enemies = []; P.shots = []; P.parts = []; P.floats = [];
       if (P.flags.hunterFight && !P.flags.hunterFightDone) {
         spawnEnemy("leader", 50 * T + 16, 22 * T + 20);
@@ -1238,7 +1496,7 @@
       updateEntities(dt);
       P.mins += dt * 1.2;
       if (!dialogueOpen) {
-        P.mp = Math.min(P.maxMp, P.mp + dt * 3);
+        P.mp = Math.min(P.maxMp, P.mp + dt * 12); // 加快回蓝：火球放完不到1秒即可再放
         if (P.hp < P.maxHp && !P.wanted) P.hp = Math.min(P.maxHp, P.hp + dt * .8);
       }
       if (P.healCd > 0) P.healCd -= dt;
@@ -1302,10 +1560,19 @@
         P.flags.loganMet = true;
         runScript("ridersCome");
       }
+      // 路过传送锚点：第一次靠近自动点亮
+      for (const a of ANCHORS) {
+        if (P.anchors[a.id]) continue;
+        if (Math.hypot(P.x - a.x, P.y - a.y) < 44) {
+          P.anchors[a.id] = true;
+          notice("✦ 传送锚点已点亮：" + a.name + "（按 M 打开传送地图）");
+        }
+      }
       checkProgress();
       updateHUD();
     }
     draw();
+    drawMinimap();
     requestAnimationFrame(loop);
   }
 
