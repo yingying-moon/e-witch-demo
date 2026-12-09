@@ -248,6 +248,80 @@
     npcs.push({ id: "dariian", type: "npc", name: "达里安",
       x: 60 * T + 16, y: 47 * T + 20, hp: 70, maxHp: 70, sprite: "mage", scale: .48,
       dir: 1, anim: 0, fleeing: false, dead: false, showFlag: "dariianHere" });
+    /* ===== 六大地貌视觉点缀（地形类型 9浅河 / 10熔岩池 / 11山岩；均无伤害、不改碰撞） ===== */
+    // 山 · 月光森林北缘：起伏山脊（在森林空地上方，形成远景山）
+    for (let x = 29; x <= 46; x++) {
+      if (rnd(x, 3) > .3) tiles[2][x] = 11;
+      if (rnd(x, 5) > .55) tiles[1][x] = 11;
+      if (rnd(x, 9) > .7) tiles[3][x] = 11;
+    }
+    // 水 · 青河镇：东南角池塘（避开房屋 footprint x<=70）
+    for (let y = 29; y <= 31; y++) for (let x = 71; x <= 73; x++) tiles[y][x] = 9;
+    tiles[28][73] = 9; tiles[28][72] = 9;
+    // 水渠：镇东侧一条细流（x=73，避开所有房屋），中间留桥面
+    for (let y = 20; y <= 27; y++) if (y !== 24) tiles[y][73] = 9;
+    // 熔岩 · 星辰之塔：塔基外围连片熔岩场（避开塔身 footprint 74-79/3-9 与上山土路 72-74）
+    for (let ty = 2; ty <= 17; ty++) {
+      for (let tx = 69; tx <= 79; tx++) {
+        if (!tiles[ty] || tiles[ty][tx] === undefined) continue;
+        const onTower = tx >= 74 && tx <= 79 && ty >= 3 && ty <= 9;
+        const onPath = (tx >= 72 && tx <= 74 && ty >= 10);
+        if (onTower || onPath) continue;
+        const d = Math.hypot(tx - 76.5, ty - 12);
+        if (d > 3.2 && d < 7.4 && rnd(tx, ty + 13) > .34) tiles[ty][tx] = 10;
+      }
+    }
+    // 地层 · 黑泥沼泽：露出的岩层
+    [[4, 44], [7, 47], [13, 51], [17, 43], [9, 53]].forEach(p => {
+      if (tiles[p[1]] && tiles[p[1]][p[0]] === 8) tiles[p[1]][p[0]] = 11;
+    });
+
+    /* ===== 山：世界北缘山脉屏障（连续山脊，纯视觉） ===== */
+    for (let x = 0; x < MW; x++) {
+      tiles[0][x] = 11;
+      tiles[1][x] = 11;
+      if (rnd(x, 7) > .6) tiles[2][x] = 11;
+    }
+    /* ===== 水：青河镇东侧大河（蜿蜒南流） ===== */
+    for (let y = 19; y <= 40; y++) {
+      const cx = 77 + Math.round(Math.sin(y * .42) * 1.3);
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = cx + dx;
+        if (tx >= 0 && tx < MW && tiles[y] && tiles[y][tx] !== undefined) tiles[y][tx] = 9;
+      }
+    }
+    // 河北端与熔岩区衔接：冷却岩
+    [[74, 18], [79, 19], [75, 20]].forEach(p => {
+      if (tiles[p[1]] && tiles[p[1]][p[0]] !== undefined) tiles[p[1]][p[0]] = 11;
+    });
+
+    // 清理：新地貌格子上不应残留树木/石头
+    solids = solids.filter(s => {
+      if (s.type !== "tree" && s.type !== "rock") return true;
+      const tx = (s.x / T) | 0, ty = (s.y / T) | 0;
+      const t = tiles[ty] && tiles[ty][tx];
+      return t !== 9 && t !== 10 && t !== 11;
+    });
+
+    /* ===== 山 · 月光森林：空地四周 2-3 层雪松包围 + 空地内灌木蕨类（非实心，不挡路） ===== */
+    for (let ty = 2; ty <= 15; ty++) {
+      for (let tx = 28; tx <= 48; tx++) {
+        if (!tiles[ty] || tiles[ty][tx] === undefined) continue;
+        const edgeX = tx <= 30 || tx >= 45;
+        const edgeY = ty <= 4 || ty >= 13;
+        if (!edgeX && !edgeY) continue;
+        if (tiles[ty][tx] === 1 || tiles[ty][tx] === 9 || tiles[ty][tx] === 10) continue;
+        if (rnd(tx, ty + 31) > .42) solids.push({ x: tx * T, y: ty * T, w: T, h: T, type: "tree" });
+      }
+    }
+    // 空地内部：较大的灌木/蕨类/野花（纯装饰，不参与碰撞）
+    for (let i = 0; i < 34; i++) {
+      const fx = 31 + ((rnd(i, 83) * 14) | 0), fy = 5 + ((rnd(i, 89) * 8) | 0);
+      if (tiles[fy] && (tiles[fy][fx] === 3 || tiles[fy][fx] === 0)) {
+        decor.push({ type: "shrub", x: fx * T + 4, y: fy * T + 6, kind: i % 3 });
+      }
+    }
+
     rebuildMinimapBase();
   }
 
@@ -265,70 +339,340 @@
   /* ---------------- 像素绘制 ---------------- */
   function box(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
 
+  /* 区域判定（仅用于绘制配色，绝不参与碰撞/剧情逻辑） */
+  function zoneAt(tx, ty) {
+    if (tx >= 69 && ty <= 17) return "tower";        // 熔岩 · 星辰之塔
+    if (ty < 14 && tx >= 28 && tx < 48) return "forest"; // 山 · 月光森林
+    if (tx >= 59 && tx < 74 && ty >= 18 && ty < 32) return "town"; // 水 · 青河镇
+    if (tx >= 59 && ty >= 41) return "city";         // 市 · 契索城
+    if (tx < 22 && ty > 39) return "swamp";          // 地层 · 黑泥沼泽
+    if (tx < 24 && ty > 36) return "moor";           // 地层过渡带 · 沼泽高地
+    return "village";                                // 地 · 灰烬村
+  }
+
   function drawTile(tx, ty, t, sx, sy) {
     const v = rnd(tx, ty), v2 = rnd(ty + 7, tx + 3), v3 = rnd(tx + 11, ty + 5);
+    const zn = zoneAt(tx, ty);
+    /* --- 熔岩区：火山岩地面 + 发光裂缝 --- */
+    if (zn === "tower" && (t === 0 || t === 3)) {
+      box(sx, sy, T, T, "#3a2f33");
+      box(sx, sy, T, 2, "#2e2529");
+      if (v > .4) box(sx + 2, sy + 5, 11, 8, "#453740");
+      if (v2 > .5) box(sx + 17, sy + 16, 12, 9, "#312830");
+      // 裂缝里的岩浆光（缓慢脉动）
+      const gl = .35 + .3 * Math.sin(gameTime * 1.6 + tx * .7 + ty * .4);
+      ctx.globalAlpha = gl;
+      box(sx + 5 + (v * 14 | 0), sy + 10, 2, 12, "#e2602a");
+      box(sx + 19, sy + 6 + (v2 * 8 | 0), 8, 1, "#ff8a3d");
+      ctx.globalAlpha = 1;
+      if (v3 > .86) box(sx + 12, sy + 24, 2, 2, "#ffb347");
+      return;
+    }
+    /* --- 地层过渡带 · 沼泽高地：湿润草甸（苔绿 + 泥斑 + 水洼） --- */
+    if (zn === "moor" && (t === 0 || t === 3)) {
+      box(sx, sy, T, T, "#4f7350");
+      if (v > .45) {
+        const ox = 2 + ((v3 * 18) | 0), oy = 3 + ((v2 * 15) | 0);
+        box(sx + ox, sy + oy, 9 + ((v * 6) | 0), 6, v > .75 ? "#5b8060" : "#456646");
+      }
+      if (v2 > .6) box(sx + 16 + ((v * 10) | 0), sy + 16, 9, 7, "#3f5d44");
+      // 泥斑
+      if (v3 > .58) box(sx + 4 + ((v2 * 18) | 0), sy + 20 + ((v * 6) | 0), 7, 4, "#5a4f47");
+      // 小水洼反光
+      if (v3 > .86) {
+        box(sx + 12 + ((v * 8) | 0), sy + 8, 6, 3, "#5f7f88");
+        box(sx + 13 + ((v * 8) | 0), sy + 8, 4, 1, "#8fb0b8");
+      }
+      // 苔草
+      if (v > .7) box(sx + 7 + ((v2 * 16) | 0), sy + 11, 1, 4, "#627f52");
+      return;
+    }
+    /* --- 山市森林：冷调深绿 + 有机色斑 + 苔藓 + 落叶 --- */
+    if (zn === "forest" && (t === 0 || t === 3)) {
+      box(sx, sy, T, T, "#39684a");
+      // 有机色斑：位置/尺寸全抖动，避免规律网格
+      if (v > .42) {
+        const ox = ((v3 * 20) | 0), oy = ((v2 * 18) | 0);
+        const w1 = 6 + ((rnd(tx + 3, ty + 9) * 12) | 0), h1 = 4 + ((rnd(tx + 5, ty + 2) * 7) | 0);
+        box(sx + ox, sy + oy, w1, h1, v > .76 ? "#417651" : "#325b42");
+      }
+      if (v2 > .55) {
+        const ox2 = ((rnd(tx + 11, ty + 4) * 24) | 0), oy2 = ((rnd(tx + 6, ty + 13) * 22) | 0);
+        box(sx + ox2, sy + oy2, 5 + ((v * 8) | 0), 3 + ((rnd(tx, ty + 8) * 4) | 0), "#30573e");
+      }
+      // 苔藓点
+      if (v3 > .6) box(sx + ((v2 * 24) | 0), sy + ((v * 22) | 0), 3, 2, "#4e8a5f");
+      // 落叶（秋色点缀）
+      if (v3 > .78) box(sx + ((v2 * 26) | 0), sy + ((v * 26) | 0), 3, 2, v3 > .92 ? "#d98b3a" : "#b06a2e");
+      // 细草
+      if (v > .62) {
+        const gx2 = sx + ((rnd(tx + 9, ty + 1) * 26) | 0), gy2 = sy + 8 + ((rnd(tx + 2, ty + 14) * 16) | 0);
+        box(gx2, gy2, 1, 3, "#4f8f63"); box(gx2 + 2, gy2 + 1, 1, 2, "#3d7450");
+      }
+      return;
+    }
+    /* --- 水 · 青河镇：石砖路 --- */
+    if (zn === "town" && t === 1) {
+      box(sx, sy, T, T, "#9a9489");
+      // 砖缝
+      box(sx, sy + 15, T, 2, "#7d786e");
+      box(sx + ((v * 16) | 0), sy, 2, 15, "#7d786e");
+      box(sx + 16 + ((v2 * 12) | 0), sy + 17, 2, 15, "#7d786e");
+      // 磨损高光
+      if (v > .5) box(sx + 3, sy + 3, 9, 4, "#ada79b");
+      if (v2 > .6) box(sx + 19, sy + 20, 8, 3, "#8b857a");
+      return;
+    }
+    /* --- 市 · 契索城：错缝石板路（去掉棋盘格，改用随机石板 + 灰缝） --- */
+    if (zn === "city" && t === 1) {
+      box(sx, sy, T, T, "#8a8176");
+      // 不规则石板：两三块随机大小的板面
+      const pw1 = 12 + ((v * 8) | 0), ph1 = 10 + ((v2 * 6) | 0);
+      box(sx + 2, sy + 2, pw1, ph1, v > .5 ? "#9a9184" : "#847b70");
+      if (v3 > .5) box(sx + 18, sy + 4, 12, 10, "#948b7e");
+      if (v > .35) box(sx + 3, sy + 18, 13, 11, "#8d8578");
+      if (v2 > .55) box(sx + 19, sy + 19, 11, 10, "#857c71");
+      // 高光磨损
+      if (v3 > .7) box(sx + 5, sy + 4, 4, 2, "#aca396");
+      if (v > .8) box(sx + 21, sy + 21, 3, 2, "#aca396");
+      return;
+    }
+    /* --- 地层 · 黑泥沼泽：泥沼 + 晶簇幽光 --- */
+    if (t === 8) {
+      box(sx, sy, T, T, "#463a4a");
+      box(sx + 4, sy + 6, 12, 4, "#554660");
+      box(sx + 18, sy + 20, 9, 3, "#382e3c");
+      const bub = (gameTime * 6 + v * 10 | 0) % 5;
+      box(sx + 8 + ((v2 * 12) | 0), sy + 14 - bub, 3, 3, "#63527a");
+      // 晶簇（少数格子）
+      if (v3 > .8) {
+        const cg = .45 + .35 * Math.sin(gameTime * 2.5 + tx);
+        ctx.globalAlpha = cg;
+        box(sx + 22, sy + 8, 2, 7, "#9b7fe0");
+        box(sx + 24, sy + 10, 2, 5, "#c3a8ff");
+        ctx.globalAlpha = 1;
+      }
+      return;
+    }
+    /* --- 纯视觉地形：浅河(9) / 熔岩池(10) / 山岩(11) --- */
+    if (t === 9) {
+      // 浅河：清澈见底 + 流动波光（不造成伤害）
+      box(sx, sy, T, T, "#4f86ad");
+      box(sx, sy, T, 3, "#63a0c4");
+      const ph9 = (gameTime * 16 | 0) % 26;
+      box(sx + 2 + ph9, sy + 8, 11, 1, "#9ccbe6");
+      box(sx + 18 - ph9 * .5, sy + 18, 9, 1, "#7fb4d4");
+      if (v > .8) box(sx + 7, sy + 24, 5, 1, "#c9e8f7");
+      if (v2 > .85) box(sx + 20, sy + 6, 3, 2, "#b8dcee");
+      return;
+    }
+    if (t === 10) {
+      // 熔岩池：暗岩 + 翻涌岩浆 + 火星
+      box(sx, sy, T, T, "#2a1c1e");
+      const lg = .6 + .3 * Math.sin(gameTime * 2 + tx * .8 + ty * .5);
+      ctx.globalAlpha = lg;
+      box(sx + 4, sy + 6, 24, 20, "#c94a1e");
+      box(sx + 6, sy + 8, 20, 16, "#e2602a");
+      ctx.globalAlpha = 1;
+      box(sx + 8, sy + 10, 12, 3, "#ffb347");
+      box(sx + 14, sy + 18, 9, 2, "#ff8a3d");
+      box(sx + 3, sy + 4, 26, 2, "#3a2a2c");
+      box(sx + 3, sy + 27, 26, 2, "#3a2a2c");
+      if (v3 > .7) {
+        const sp = (gameTime * 20 + v * 40 | 0) % 20;
+        box(sx + 10 + (v2 * 10 | 0), sy + 14 - sp * .4, 1, 2, "#ffd06a");
+      }
+      return;
+    }
+    if (t === 11) {
+      // 山岩：连续岩体（受光面/背光面 + 岩纹），仅最上排有雪顶
+      const top = ty === 0;
+      box(sx, sy, T, T, "#5b5561");
+      // 上半受光
+      box(sx, sy, T, 10, "#6b6570");
+      // 斜向岩面纹理
+      ctx.fillStyle = "#4a4551";
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + T * (.35 + v * .2));
+      ctx.lineTo(sx + T, sy + T * (.5 + v2 * .2));
+      ctx.lineTo(sx + T, sy + T);
+      ctx.lineTo(sx, sy + T);
+      ctx.closePath(); ctx.fill();
+      // 岩缝
+      if (v3 > .45) box(sx + 6 + ((v2 * 16) | 0), sy + 8, 2, 16, "#3c3743");
+      if (v > .7) box(sx + 18, sy + 14, 3, 10, "#3c3743");
+      // 雪顶（世界最上排，做成起伏的雪线）
+      if (top) {
+        const sp = .35 + v * .3;
+        ctx.fillStyle = "#eef2f7";
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + 2);
+        ctx.lineTo(sx, sy + T * sp);
+        ctx.lineTo(sx + T * .5, sy + T * (sp - .12));
+        ctx.lineTo(sx + T, sy + T * (sp + .05));
+        ctx.lineTo(sx + T, sy + 2);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#c9d2dd";
+        box(sx, sy + T * sp - 2, T, 2, "#c9d2dd");
+      }
+      return;
+    }
     if (t === 0 || t === 3) {
-      // 草地 / 森林空地：底色 + 明暗草皮块 + 草叶簇 + 零星小花
-      const base = t === 3 ? "#3f7d59" : "#628f57";
-      const shade = t === 3 ? "#356b4b" : "#577f4e";
-      const light = t === 3 ? "#4b9068" : "#6d9c60";
+      // 草地 / 森林空地：暖调草皮 + 明暗块 + 草叶簇 + 零星小花
+      const warm = zn === "village";
+      const base = t === 3 ? "#3f7d59" : (warm ? "#6a9256" : "#628f57");
+      const shade = t === 3 ? "#356b4b" : (warm ? "#5a7d48" : "#577f4e");
+      const light = t === 3 ? "#4b9068" : (warm ? "#79a363" : "#6d9c60");
       box(sx, sy, T, T, base);
-      box(sx, sy, T, 2, shade);
-      box(sx, sy + T - 2, T, 2, shade);
-      if (v > .35) box(sx + 2, sy + 4, 12, 9, v > .7 ? light : shade);
-      if (v2 > .5) box(sx + 16, sy + 17, 13, 11, v2 > .8 ? light : shade);
+      // 有机色斑（位置/尺寸全抖动，避免网格）
+      if (v > .46) {
+        const ox = ((v3 * 20) | 0), oy = ((v2 * 18) | 0);
+        const w1 = 7 + ((rnd(tx + 3, ty + 9) * 10) | 0), h1 = 5 + ((rnd(tx + 5, ty + 2) * 6) | 0);
+        box(sx + ox, sy + oy, w1, h1, v > .8 ? light : shade);
+      }
+      if (v2 > .58) {
+        const ox2 = ((rnd(tx + 11, ty + 4) * 24) | 0), oy2 = ((rnd(tx + 6, ty + 13) * 22) | 0);
+        box(sx + ox2, sy + oy2, 6 + ((v * 7) | 0), 4 + ((rnd(tx, ty + 8) * 3) | 0), v2 > .88 ? light : shade);
+      }
       // 草叶（三两根小竖线）
       const gx = sx + 4 + ((v * 20) | 0), gy = sy + 6 + ((v2 * 18) | 0);
       box(gx, gy, 1, 4, "#7fb06a"); box(gx + 2, gy + 1, 1, 3, "#53834a"); box(gx + 4, gy, 1, 3, "#7fb06a");
+      // 暖调区域的金色麦芒
+      if (warm && v3 > .7) box(gx + 9, gy, 1, 5, "#d9c069");
       if (v3 > .82) { box(gx + 9, gy + 2, 2, 2, v3 > .92 ? "#f2d36a" : "#e8a8d8"); }
     } else if (t === 1) {
-      // 泥路：底色 + 细碎砂石 + 浅色车辙
+      // 泥路：底色 + 随机砂石 + 浅色车辙（位置全抖动，无规律）
       box(sx, sy, T, T, "#a8916b");
-      box(sx, sy, T, 2, "#9c8560");
-      box(sx + 2 + ((v * 8) | 0), sy + 5, 4, 2, "#bea983");
-      box(sx + 14 + ((v2 * 10) | 0), sy + 19, 5, 2, "#96805e");
-      box(sx + (v3 * 26 | 0), sy + (v * 24 | 0), 2, 2, "#7d6a4e");
-      if (v > .7) box(sx + 10, sy + 12, 2, 2, "#d0bd97");
+      const r1 = rnd(tx + 4, ty + 6), r2 = rnd(tx + 8, ty + 12), r3 = rnd(tx + 2, ty + 17);
+      if (r1 > .3) box(sx + ((r1 * 26) | 0), sy + ((r2 * 24) | 0), 3 + ((r3 * 3) | 0), 2, "#bea983");
+      if (r2 > .4) box(sx + ((r3 * 26) | 0), sy + ((r1 * 24) | 0), 2 + ((r1 * 3) | 0), 2, "#96805e");
+      if (r3 > .45) box(sx + ((r2 * 28) | 0), sy + ((r3 * 26) | 0), 2, 2, "#7d6a4e");
+      if (v > .78) box(sx + ((v2 * 24) | 0), sy + ((v3 * 22) | 0), 2, 2, "#d0bd97");
+      // 淡车辙（沿路方向的浅色条，随机断续）
+      if (v > .55) box(sx, sy + 12 + ((v2 * 6) | 0), 20 + ((v3 * 10) | 0), 1, "#b8a37e");
     } else if (t === 2) {
-      // 水：底色 + 流动波纹 + 高光
-      box(sx, sy, T, T, "#3f6f9e");
-      const ph = (gameTime * 14 | 0) % 20;
-      box(sx + 3 + ph, sy + 9, 9, 1, "#6a9cc8");
-      box(sx + 14 - ph * .5, sy + 20, 8, 1, "#5b8fbd");
-      if (v > .8) box(sx + 6, sy + 25, 3, 1, "#a9d2ef");
-    } else if (t === 8) {
-      // 黑泥沼泽：暗紫泥 + 气泡 + 黏液拉丝
-      box(sx, sy, T, T, "#4c3f52");
-      box(sx + 4, sy + 6, 12, 4, "#5a4a60");
-      box(sx + 18, sy + 20, 9, 3, "#3d3244");
-      const bub = (gameTime * 6 + v * 10 | 0) % 5;
-      box(sx + 8 + ((v2 * 12) | 0), sy + 14 - bub, 3, 3, "#6b5a72");
-      if (v3 > .75) box(sx + 22, sy + 8, 2, 6, "#7a5f8c");
+      // 水：分层深浅 + 岸边浅滩 + 流动波纹 + 反光
+      const deep = v > .45;
+      box(sx, sy, T, T, deep ? "#38618c" : "#4a7da8");
+      if (v2 > .6) box(sx + 4, sy + 6, 12, 10, "#42719c");
+      const ph = (gameTime * 14 | 0) % 24;
+      box(sx + 2 + ph, sy + 9, 10, 1, "#82b3db");
+      box(sx + 16 - ph * .4, sy + 19, 9, 1, "#6ba0cc");
+      if (v > .82) box(sx + 6, sy + 25, 4, 1, "#bfe0f5");
+      // 水面高光碎片
+      if (v3 > .78) box(sx + 20, sy + 4 + (ph % 6), 3, 1, "#a9d2ef");
     } else {
       box(sx, sy, T, T, "#6b5c48");
     }
   }
 
-  function drawTree(x, y) {
-    box(x + 13, y + 22, 6, 10, "#5a3f2a");
-    box(x + 4, y + 4, 24, 18, "#2f6b4a");
-    box(x + 8, y, 16, 20, "#3d8a5c");
-    box(x + 12, y + 2, 8, 8, "#4fa36d");
-    box(x + 6, y + 18, 5, 4, "#2a5c40");
+  function drawTree(x, y, zone) {
+    // 地面投影
+    ctx.fillStyle = "rgba(16,24,18,0.22)";
+    ctx.beginPath(); ctx.ellipse(x + 16, y + 30, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
+    if (zone === "forest") {
+      // 山市雪松：尖锥层次 + 顶部高光
+      box(x + 14, y + 22, 4, 10, "#4a3526");
+      box(x + 2, y + 16, 28, 8, "#245039");
+      box(x + 5, y + 9, 22, 9, "#2c6045");
+      box(x + 8, y + 3, 16, 8, "#357251");
+      box(x + 12, y - 1, 8, 6, "#3f8460");
+      box(x + 11, y + 2, 3, 5, "#54a175");
+      box(x + 4, y + 17, 6, 3, "#1d4230");
+    } else {
+      // 阔叶树：分层树冠 + 亮面/暗面
+      box(x + 13, y + 22, 6, 10, "#5a3f2a");
+      box(x + 13, y + 22, 2, 10, "#422d1e");
+      box(x + 3, y + 10, 26, 14, "#2a5c40");
+      box(x + 6, y + 4, 21, 14, "#357450");
+      box(x + 9, y + 1, 15, 12, "#4a9165");
+      box(x + 11, y + 3, 6, 6, "#5fa878");
+      box(x + 4, y + 18, 7, 5, "#22492f");
+      // 高光叶簇
+      if (rnd(x, y) > .5) box(x + 17, y + 6, 4, 3, "#6fbd8a");
+    }
   }
-  function drawHouse(s) {
+  function drawHouse(s, zone) {
     const x = s.x, y = s.y, w = s.w, h = s.h;
-    box(x, y + 12, w, h - 12, "#c9b99a");
-    box(x - 4, y, w + 8, 16, "#8b4545");
-    box(x - 6, y + 14, w + 12, 4, "#6e3636");
-    box(x + w / 2 - 7, y + h - 18, 14, 18, "#4a3222");
-    box(x + w / 2 + 3, y + h - 10, 2, 2, "#e8c56a");
-    box(x + 6, y + 22, 9, 9, "#ffe9a8");
-    box(x + 10, y + 22, 1, 9, "#7a5c3a");
-    box(x + 6, y + 26, 9, 1, "#7a5c3a");
+    // 屋顶配色随区域
+    const roof = zone === "city" ? "#5a4a6e" : zone === "town" ? "#6e4a30" : "#8b4545";
+    const roofHi = zone === "city" ? "#6d5a84" : zone === "town" ? "#845c3c" : "#a35a5a";
+    const roofLo = zone === "city" ? "#3f3450" : zone === "town" ? "#523422" : "#6e3636";
+    const wall = zone === "city" ? "#a89e8c" : "#c4b394";
+    const wallShade = zone === "city" ? "#7f7768" : "#9a8869";
+    // 地面投影
+    ctx.fillStyle = "rgba(20,16,24,0.22)";
+    ctx.beginPath(); ctx.ellipse(x + w / 2, y + h + 2, w / 2 + 6, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // 石砌地基（底部一条，增加厚度）
+    box(x - 2, y + h - 8, w + 4, 8, zone === "city" ? "#6f6a60" : "#8a7c62");
+    for (let bx = x + 2; bx < x + w; bx += 11) box(bx, y + h - 7, 1, 6, "#5f5443");
+    // 墙体（受光面 + 背光面）
+    box(x, y + 26, w, h - 34, wall);
+    box(x, y + 26, w, 5, "#ddd0b4");
+    // 右侧背光面（体现盒状体积）
+    box(x + w - 7, y + 26, 7, h - 34, wallShade);
+    // 木纹：竖向木板接缝
+    for (let px = x + 14; px < x + w - 12; px += 16) {
+      box(px, y + 28, 1, h - 38, wallShade);
+    }
+    // 横向腰线
+    box(x, y + 44, w - 7, 2, "rgba(90,70,50,0.22)");
+    // 厚屋顶：大斜面梯形
+    ctx.fillStyle = roof;
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y + 28); ctx.lineTo(x + w + 8, y + 28);
+    ctx.lineTo(x + w - 1, y - 4); ctx.lineTo(x + 1, y - 4);
+    ctx.closePath(); ctx.fill();
+    // 屋脊高光面（斜顶受光）
+    ctx.fillStyle = roofHi;
+    ctx.beginPath();
+    ctx.moveTo(x + 1, y - 4); ctx.lineTo(x + w - 1, y - 4);
+    ctx.lineTo(x + w - 7, y - 11); ctx.lineTo(x + 7, y - 11);
+    ctx.closePath(); ctx.fill();
+    // 瓦垄（横纹 + 错位竖缝，做出瓦片感）
+    for (let ry = y - 2; ry < y + 27; ry += 6) {
+      box(x + 2, ry, w - 4, 1, roofLo);
+      const off = ((ry / 6) | 0) % 2 ? 5 : 10;
+      for (let rx = x + off; rx < x + w - 6; rx += 11) box(rx, ry + 1, 1, 5, roofLo);
+    }
+    // 烟囱（有的房子有）
+    if (rnd(x, y) > .45) {
+      const cxx = x + w - 26;
+      box(cxx, y - 20, 11, 16, zone === "city" ? "#6d5a84" : "#7d4a44");
+      box(cxx, y - 20, 11, 3, "#3d2a2a");
+      box(cxx + 2, y - 24, 7, 5, "rgba(200,190,180,0.25)");
+    }
+    // 檐口阴影（体现屋顶厚度悬空感）
+    box(x - 8, y + 28, w + 16, 5, roofLo);
+    ctx.globalAlpha = .22;
+    box(x, y + 33, w, 7, "#2a1c14");
+    ctx.globalAlpha = 1;
+    // 门（带门框 + 门槛）
+    box(x + w / 2 - 9, y + h - 30, 18, 24, "#3a2818");
+    box(x + w / 2 - 7, y + h - 28, 14, 22, "#4a3222");
+    box(x + w / 2 + 4, y + h - 18, 2, 3, "#e8c56a");
+    box(x + w / 2 - 11, y + h - 7, 22, 3, "#6b5b45");
+    // 窗（暖光 + 十字窗棂）
+    const wy = y + 38;
+    box(x + 9, wy, 12, 12, "#ffe9a8");
+    box(x + 9, wy, 12, 2, "#e8c56a");
+    box(x + 15, wy, 1, 12, "#7a5c3a");
+    box(x + 9, wy + 5, 12, 1, "#7a5c3a");
+    if (w > 100) {
+      box(x + w - 27, wy, 12, 12, "#ffe9a8");
+      box(x + w - 27, wy, 12, 2, "#e8c56a");
+      box(x + w - 21, wy, 1, 12, "#7a5c3a");
+    }
   }
   function drawFence(s) { box(s.x + 4, s.y + 6, 4, 22, "#8a7250"); box(s.x, s.y + 10, 32, 4, "#9d835b"); }
-  function drawRock(s) { box(s.x + 6, s.y + 18, 20, 10, "#6f6a72"); box(s.x + 10, s.y + 12, 12, 8, "#8a848e"); }
+  function drawRock(s) {
+    // 石块立体：受光顶面 + 背光侧面 + 投影
+    ctx.fillStyle = "rgba(20,18,26,0.2)";
+    ctx.beginPath(); ctx.ellipse(s.x + 16, s.y + 28, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+    box(s.x + 6, s.y + 18, 20, 10, "#5c5762");
+    box(s.x + 9, s.y + 11, 14, 9, "#7d777f");
+    box(s.x + 12, s.y + 13, 7, 4, "#9a939c");
+  }
   function drawStake(s) {
     box(s.x + 4, s.y, 8, 26, "#6a4a2e");
     box(s.x, s.y + 6, 16, 4, "#8a6640");
@@ -340,10 +684,19 @@
     box(x + 6, y + 2 - f, 4, 8 + f, "#ffc94f");
   }
   function drawOak(x, y) {
+    ctx.fillStyle = "rgba(16,24,18,0.2)";
+    ctx.beginPath(); ctx.ellipse(x + 24, y + 62, 22, 6, 0, 0, Math.PI * 2); ctx.fill();
+    // 扭曲树干（歪脖子）
     box(x + 18, y + 34, 12, 26, "#5a3f2a");
-    box(x + 6, y + 12, 36, 28, "#2f6b4a");
-    box(x + 14, y + 4, 26, 32, "#3d8a5c");
-    box(x + 2, y + 20, 16, 16, "#2a5c40");
+    box(x + 18, y + 34, 4, 26, "#422d1e");
+    box(x + 22, y + 30, 8, 10, "#4a3423");
+    // 分层树冠（秋色点缀）
+    box(x + 4, y + 16, 40, 24, "#2a5c40");
+    box(x + 10, y + 6, 32, 28, "#3d7a52");
+    box(x + 16, y + 2, 24, 20, "#4e9066");
+    box(x + 18, y + 8, 10, 8, "#63ad7c");
+    box(x + 2, y + 26, 14, 14, "#22492f");
+    if (rnd(x, y) > .4) { box(x + 30, y + 10, 5, 4, "#c88a3a"); box(x + 12, y + 20, 4, 3, "#b8762e"); }
   }
   function drawCampfire(x, y) {
     const f = (gameTime * 8 | 0) % 4;
@@ -371,26 +724,76 @@
     ctx.globalAlpha = 1;
   }
   function drawDomain(x, y) {
-    box(x + 4, y + 26, 58, 26, "#b9a888");
-    box(x, y + 10, 66, 18, "#7d4444");
-    box(x - 3, y + 24, 72, 5, "#5e3131");
-    box(x + 26, y + 34, 14, 18, "#4a3222");
-    box(x + 48, y + 16, 11, 11, "#ffe9a8");
-    box(x + 53, y + 16, 1, 11, "#7a5c3a");
-    ctx.globalAlpha = .5 + .3 * Math.sin(gameTime * 2);
-    box(x + 2, y + 6, 4, 4, "#ffe9a8");
-    box(x + 60, y + 6, 4, 4, "#ffe9a8");
+    const w = 62, h = 44;
+    // 阴影
+    ctx.fillStyle = "rgba(20,16,24,0.22)";
+    ctx.beginPath(); ctx.ellipse(x + w / 2, y + h + 8, w / 2 + 8, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // 石基
+    box(x + 2, y + h - 6, w, 8, "#8f8272");
+    for (let bx = x + 6; bx < x + w; bx += 12) box(bx, y + h - 5, 1, 6, "#6f6557");
+    // 墙体（受光 + 背光右面）
+    box(x + 4, y + 22, w - 4, h - 28, "#c2b193");
+    box(x + 4, y + 22, w - 4, 4, "#dccdaf");
+    box(x + w - 9, y + 22, 9, h - 28, "#9c8b6d");
+    // 木板缝
+    for (let px = x + 16; px < x + w - 12; px += 15) box(px, y + 24, 1, h - 32, "#a2926f");
+    // 厚屋顶
+    ctx.fillStyle = "#7d4444";
+    ctx.beginPath();
+    ctx.moveTo(x - 2, y + 24); ctx.lineTo(x + w + 2, y + 24);
+    ctx.lineTo(x + w - 4, y + 2); ctx.lineTo(x + 4, y + 2);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#965454";
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + 2); ctx.lineTo(x + w - 4, y + 2);
+    ctx.lineTo(x + w - 9, y - 4); ctx.lineTo(x + 9, y - 4);
+    ctx.closePath(); ctx.fill();
+    box(x - 2, y + 24, w + 4, 4, "#5e3131");
+    // 瓦纹
+    for (let ry = y + 4; ry < y + 23; ry += 6) box(x + 6, ry, w - 12, 1, "#5e3131");
+    // 门
+    box(x + w / 2 - 9, y + h - 22, 18, 22, "#3a2818");
+    box(x + w / 2 - 7, y + h - 20, 14, 20, "#4a3222");
+    box(x + w / 2 + 4, y + h - 11, 2, 3, "#e8c56a");
+    // 窗
+    box(x + 12, y + 32, 11, 10, "#ffe9a8");
+    box(x + 12, y + 32, 11, 2, "#e8c56a");
+    box(x + w - 23, y + 32, 11, 10, "#ffe9a8");
+    // 门灯
+    ctx.globalAlpha = .45 + .3 * Math.sin(gameTime * 2);
+    box(x + w / 2 - 20, y + h - 24, 5, 5, "#ffe9a8");
+    box(x + w / 2 + 15, y + h - 24, 5, 5, "#ffe9a8");
     ctx.globalAlpha = 1;
   }
   function drawTowerSolid(s) {
     const x = s.x, y = s.y, w = s.w, h = s.h;
+    // 地面阴影
+    ctx.fillStyle = "rgba(10,6,18,0.35)";
+    ctx.beginPath(); ctx.ellipse(x + w / 2, y + h + 4, w / 2 + 10, 9, 0, 0, Math.PI * 2); ctx.fill();
+    // 塔身：受光左面 + 背光右面
     box(x, y, w, h, "#3d3450");
+    box(x, y, w * .55, h, "#4a3f60");
     box(x + 6, y + 8, w - 12, h - 16, "#2e2740");
+    // 塔檐层叠（体现高度）
+    for (let i = 0; i < 3; i++) {
+      box(x - 3, y + 6 + i * 10, w + 6, 3, "#56496e");
+      box(x - 3, y + 9 + i * 10, w + 6, 2, "#241d30");
+    }
+    // 窗口幽光
+    for (let i = 0; i < 3; i++) {
+      ctx.globalAlpha = .35 + .3 * Math.sin(gameTime * 1.8 + i);
+      box(x + w * .3, y + 16 + i * 12, 6, 7, "#a9e6ff");
+      ctx.globalAlpha = 1;
+    }
+    // 塔门
     box(x + w / 2 - 8, y + h - 26, 16, 26, "#191423");
     ctx.globalAlpha = .5 + .4 * Math.sin(gameTime * 2.4);
     box(x + w / 2 - 5, y + h - 22, 10, 12, "#a9e6ff");
     ctx.globalAlpha = 1;
+    // 塔基台阶
     box(x - 8, y + h - 6, w + 16, 6, "#241d30");
+    box(x - 4, y + h - 2, w + 8, 4, "#1a1524");
+    // 塔尖 + 顶光
     box(x + w / 2 - 2, y - 8, 4, 10, "#6d5f8c");
     ctx.globalAlpha = .7;
     box(x + w / 2 - 3, y - 16, 6, 8, "#ffe9a8");
@@ -398,13 +801,42 @@
   }
   function drawTavernSolid(s) {
     const x = s.x, y = s.y, w = s.w, h = s.h;
-    box(x, y + 12, w, h - 12, "#a8906c");
-    box(x - 4, y, w + 8, 16, "#6e4a30");
-    box(x + w / 2 - 8, y + h - 20, 16, 20, "#3a2a1a");
-    box(x + 10, y + 20, 14, 10, "#ffe9a8");
-    box(x + w - 24, y + 20, 14, 10, "#ffe9a8");
+    // 阴影
+    ctx.fillStyle = "rgba(20,14,20,0.25)";
+    ctx.beginPath(); ctx.ellipse(x + w / 2, y + h + 2, w / 2 + 8, 8, 0, 0, Math.PI * 2); ctx.fill();
+    // 墙体双色
+    box(x, y + 14, w, h - 14, "#a8906c");
+    box(x, y + 14, w, 6, "#c0a882");
+    box(x, y + h - 8, w, 8, "#8a7350");
+    // 厚屋顶
+    ctx.fillStyle = "#6e4a30";
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y + 14); ctx.lineTo(x + w + 6, y + 14);
+    ctx.lineTo(x + w - 2, y - 2); ctx.lineTo(x + 2, y - 2);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#845c3c";
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y - 2); ctx.lineTo(x + w - 2, y - 2);
+    ctx.lineTo(x + w - 8, y - 7); ctx.lineTo(x + 8, y - 7);
+    ctx.closePath(); ctx.fill();
+    box(x - 6, y + 14, w + 12, 4, "#523422");
+    // 横梁
+    box(x, y + 26, w, 2, "#7a5f42");
+    // 门
+    box(x + w / 2 - 9, y + h - 24, 18, 24, "#3a2a1a");
+    box(x + w / 2 - 7, y + h - 22, 14, 22, "#4a3623");
+    box(x + w / 2 + 4, y + h - 12, 2, 2, "#e8c56a");
+    // 双窗暖光
+    box(x + 12, y + 22, 15, 11, "#ffe9a8");
+    box(x + w - 27, y + 22, 15, 11, "#ffe9a8");
+    box(x + 12, y + 22, 15, 2, "#e8c56a");
+    box(x + w - 27, y + 22, 15, 2, "#e8c56a");
+    // 招牌灯
     box(x + w / 2 - 12, y - 6, 24, 8, "#e2602a");
     box(x + w / 2 - 10, y - 4, 20, 4, "#ffe9a8");
+    ctx.globalAlpha = .4 + .3 * Math.sin(gameTime * 3);
+    box(x + w / 2 - 16, y - 8, 32, 12, "#ffc94f");
+    ctx.globalAlpha = 1;
   }
   function drawMoonWell(x, y) {
     box(x - 2, y + 6, 36, 20, "#8a8494");
@@ -444,6 +876,35 @@
     box(x + 20, y + 10 + (b > 0 ? 2 : 0), 8, 4, "#5c4638");
     box(x + 6, y + 26, 4, 6, "#e0a83a");
     box(x + 12, y + 26, 4, 6, "#e0a83a");
+  }
+
+  function drawShrub(x, y, kind) {
+    if (kind === 1) {
+      // 蕨类：羽状大叶
+      ctx.fillStyle = "rgba(14,26,18,0.2)";
+      ctx.beginPath(); ctx.ellipse(x + 11, y + 22, 12, 3, 0, 0, Math.PI * 2); ctx.fill();
+      box(x + 9, y + 12, 3, 11, "#2b5c40");
+      for (let i = 0; i < 4; i++) {
+        box(x + 1 - i, y + 6 + i * 3, 10, 2, i > 2 ? "#356e4c" : "#3f7d55");
+        box(x + 10 + i, y + 6 + i * 3, 10, 2, i > 2 ? "#356e4c" : "#3f7d55");
+      }
+    } else if (kind === 2) {
+      // 野花丛
+      ctx.fillStyle = "rgba(14,26,18,0.16)";
+      ctx.beginPath(); ctx.ellipse(x + 11, y + 21, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
+      box(x + 4, y + 10, 2, 11, "#3f7d55"); box(x + 10, y + 8, 2, 13, "#356e4c"); box(x + 16, y + 11, 2, 10, "#3f7d55");
+      box(x + 2, y + 6, 6, 6, "#e8a8d8"); box(x + 8, y + 4, 6, 6, "#f2d36a");
+      box(x + 15, y + 7, 5, 5, "#9ec8f0"); box(x + 6, y + 13, 4, 4, "#f0b6d0");
+    } else {
+      // 圆灌木（带受光面）
+      ctx.fillStyle = "rgba(14,26,18,0.2)";
+      ctx.beginPath(); ctx.ellipse(x + 13, y + 22, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+      box(x + 2, y + 10, 22, 11, "#28573b");
+      box(x + 4, y + 5, 18, 9, "#356e4c");
+      box(x + 7, y + 3, 12, 7, "#478a5f");
+      box(x + 9, y + 5, 7, 4, "#58a370");
+      box(x + 3, y + 16, 8, 5, "#1f4530");
+    }
   }
 
   function drawChar(cx, cy, dir, frame, cloth, hair, hostile) {
@@ -527,36 +988,59 @@
     }
     ctx.save(); ctx.translate(-camX, -camY);
 
+    /* 统一收集可绘制实体，按「脚底 Y」排序 → 实现前后遮挡（立体感核心） */
+    const draws = [];
+    const inView = (x, y, w, h) => !(x + w < camX - 40 || x > camX + W + 40 || y + h < camY - 40 || y > camY + H + 40);
     for (const s of solids) {
-      if (s.x + s.w < camX - 32 || s.x > camX + W + 32 || s.y + s.h < camY - 32 || s.y > camY + H + 32) continue;
-      if (s.type === "tree") drawTree(s.x, s.y);
-      else if (s.type === "house") drawHouse(s);
-      else if (s.type === "fence") drawFence(s);
-      else if (s.type === "rock") drawRock(s);
-      else if (s.type === "stake") drawStake(s);
-      else if (s.type === "tower") drawTowerSolid(s);
-      else if (s.type === "tavern") drawTavernSolid(s);
+      if (!inView(s.x, s.y, s.w, s.h)) continue;
+      const footY = s.y + s.h;
+      if (s.type === "fence") draws.push({ y: footY - 4, fn: () => drawFence(s) });
+      else if (s.type === "tree") draws.push({ y: footY, fn: () => drawTree(s.x, s.y, zoneAt((s.x / T) | 0, (s.y / T) | 0)) });
+      else if (s.type === "house") draws.push({ y: footY, fn: () => drawHouse(s, zoneAt((s.x / T) | 0, (s.y / T) | 0)) });
+      else if (s.type === "rock") draws.push({ y: footY - 6, fn: () => drawRock(s) });
+      else if (s.type === "stake") draws.push({ y: footY, fn: () => drawStake(s) });
+      else if (s.type === "tower") draws.push({ y: footY, fn: () => drawTowerSolid(s) });
+      else if (s.type === "tavern") draws.push({ y: footY, fn: () => drawTavernSolid(s) });
     }
     for (const d of decor) {
-      if (d.type === "fire") drawFire(d.x, d.y);
-      if (d.type === "oak") drawOak(d.x, d.y);
-      if (d.type === "campfire") drawCampfire(d.x, d.y);
-      if (d.type === "tent") drawTent(d.x, d.y);
-      if (d.type === "domainStone" && !P.flags.domainBuilt) drawDomainStone(d.x, d.y);
+      if (!inView(d.x - 16, d.y - 16, 64, 64)) continue;
+      if (d.type === "fire") draws.push({ y: d.y + 16, fn: () => drawFire(d.x, d.y) });
+      else if (d.type === "oak") draws.push({ y: d.y + 60, fn: () => drawOak(d.x, d.y) });
+      else if (d.type === "campfire") draws.push({ y: d.y + 24, fn: () => drawCampfire(d.x, d.y) });
+      else if (d.type === "tent") draws.push({ y: d.y + 32, fn: () => drawTent(d.x, d.y) });
+      else if (d.type === "domainStone" && !P.flags.domainBuilt) draws.push({ y: d.y + 24, fn: () => drawDomainStone(d.x, d.y) });
+      else if (d.type === "shrub") draws.push({ y: d.y + 16, fn: () => drawShrub(d.x, d.y, d.kind) });
     }
     if (P.flags.domainBuilt) {
-      drawDomain(DOMAIN.x - 33, DOMAIN.y - 62);
+      draws.push({ y: DOMAIN.y + 2, fn: () => drawDomain(DOMAIN.x - 33, DOMAIN.y - 62) });
       if (P.flags.domainLv2) {
-        drawMoonWell(DOMAIN.x + 46, DOMAIN.y - 40);
-        drawDomain(DOMAIN.x - 110, DOMAIN.y - 46);
+        draws.push({ y: DOMAIN.y - 20, fn: () => drawMoonWell(DOMAIN.x + 46, DOMAIN.y - 40) });
+        draws.push({ y: DOMAIN.y + 2, fn: () => drawDomain(DOMAIN.x - 110, DOMAIN.y - 46) });
       }
     }
-    for (const h of P.herbs) if (!P.interactedHerbs[h.id]) drawHerb(h);
-    for (const c of P.corpses) drawCorpse(c);
-
+    for (const h of P.herbs) if (!P.interactedHerbs[h.id]) draws.push({ y: h.y, fn: () => drawHerb(h) });
+    for (const c of P.corpses) draws.push({ y: c.y, fn: () => drawCorpse(c) });
     for (const n of npcs) {
       if (n.dead || !npcVisible(n)) continue;
-      drawSprite(n.sprite || "villager_m", n.x, n.y, n.dir, n.scale || 0.5, n.role === "hostile");
+      draws.push({ y: n.y, fn: () => drawSprite(n.sprite || "villager_m", n.x, n.y, n.dir, n.scale || 0.5, n.role === "hostile") });
+    }
+    for (const e of P.enemies) {
+      if (e.type === "wolf") draws.push({ y: e.y, fn: () => drawWolf(e) });
+      else if (e.type === "owl") draws.push({ y: e.y, fn: () => drawOwl(e) });
+      else {
+        const sp = (e.type === "cori" || e.type === "leader" || ["evan","giles","mody","mageR","mageB","esther","sage"].includes(e.type)) ? "mage" : "villager_m";
+        const sc = (e.type === "esther" || e.type === "sage") ? .58 : .5;
+        draws.push({ y: e.y, fn: () => drawSprite(sp, e.x, e.y, e.dir, sc, true) });
+      }
+    }
+    // 玩家加入排序队列 —— 走到屋后/树后会被自然遮挡
+    draws.push({ y: P.y, fn: () => drawSprite("heroine", P.x, P.y, P.dir, 0.52, false) });
+    draws.sort((a, b) => a.y - b.y);
+    for (const d of draws) d.fn();
+
+    // 血条与名字统一浮在最上层（避免被遮挡后看不见）
+    for (const n of npcs) {
+      if (n.dead || !npcVisible(n)) continue;
       drawBar(n.x - 11, n.y - 40, 22, 3, n.hp / n.maxHp, "#d9536a");
       ctx.font = "9px sans-serif"; ctx.textAlign = "center";
       ctx.fillStyle = n.role === "hostile" ? "#f0a0a0" : "#e0d6f0";
@@ -564,19 +1048,13 @@
       if (n.role === "hostile") { ctx.fillStyle = "#888"; ctx.fillText("[灰ID]", n.x, n.y - 53); }
     }
     for (const e of P.enemies) {
-      if (e.type === "wolf") { drawWolf(e); drawBar(e.x - 16, e.y - 34, 32, 4, e.hp / e.maxHp, "#d9536a"); }
-      else if (e.type === "owl") { drawOwl(e); drawBar(e.x - 16, e.y - 38, 32, 4, e.hp / e.maxHp, "#d9536a"); }
-      else {
-        const sp = (e.type === "cori" || e.type === "leader" || ["evan","giles","mody","mageR","mageB","esther","sage"].includes(e.type)) ? "mage" : "villager_m";
-        const sc = (e.type === "esther" || e.type === "sage") ? .58 : .5;
-        drawSprite(sp, e.x, e.y, e.dir, sc, true);
-        drawBar(e.x - 11, e.y - 40, 22, 3, e.hp / e.maxHp, "#d9536a");
-      }
+      if (e.type === "wolf") drawBar(e.x - 16, e.y - 34, 32, 4, e.hp / e.maxHp, "#d9536a");
+      else if (e.type === "owl") drawBar(e.x - 16, e.y - 38, 32, 4, e.hp / e.maxHp, "#d9536a");
+      else drawBar(e.x - 11, e.y - 40, 22, 3, e.hp / e.maxHp, "#d9536a");
       ctx.font = "9px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#f0a0a0";
       ctx.fillText(S.npcs[e.type] ? S.npcs[e.type].name : "士兵", e.x, e.y - 44);
     }
 
-    drawSprite("heroine", P.x, P.y, P.dir, 0.52, false);
     for (const s of P.shots) {
       box(s.x - 4, s.y - 4, 8, 8, "#ffb347");
       box(s.x - 2, s.y - 2, 4, 4, "#fff2a0");
@@ -669,7 +1147,10 @@
   }
 
   /* ---------------- 小地图 ---------------- */
-  const MM_COLORS = { 0: "#628f57", 1: "#a8916b", 2: "#4a7ba8", 3: "#3f7d59", 8: "#4c3f52" };
+  const MM_COLORS = {
+    0: "#628f57", 1: "#a8916b", 2: "#4a7ba8", 3: "#3f7d59", 8: "#4c3f52",
+    9: "#5b93bb", 10: "#c94a1e", 11: "#7d7684", 12: "#4f7350"
+  };
   let lastRegion = "";
   const mmBase = document.createElement("canvas");
   mmBase.width = 150; mmBase.height = 105;
@@ -681,7 +1162,18 @@
     mbctx.fillStyle = "#2a2438"; mbctx.fillRect(0, 0, mw, mh);
     for (let y = 0; y < MH; y++) {
       for (let x = 0; x < MW; x++) {
-        mbctx.fillStyle = MM_COLORS[tiles[y] ? tiles[y][x] : 0] || "#628f57";
+        const t = tiles[y] ? tiles[y][x] : 0;
+        let c = MM_COLORS[t];
+        if (!c) {
+          // 草地/泥地按区域上色，让小地图能看出六大分区
+          const zn = zoneAt(x, y);
+          if (t === 0 || t === 3) {
+            c = zn === "forest" ? "#39684a" : zn === "moor" ? "#4f7350" : zn === "tower" ? "#3a2f33" : "#6a9256";
+          } else if (t === 1) {
+            c = zn === "town" ? "#9a9489" : zn === "city" ? "#8a8176" : "#a8916b";
+          } else c = "#628f57";
+        }
+        mbctx.fillStyle = c;
         mbctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
       }
     }
