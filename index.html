@@ -44,7 +44,10 @@
     box-shadow: 0 3px 0 rgba(0,0,0,.35);
   }
   #hud { padding: 10px 12px; }
-  #stats { position: absolute; left: 12px; top: 12px; width: 210px; }
+  #minimapPanel { position: absolute; left: 12px; top: 12px; width: 158px; padding: 4px; }
+  #regionName { font-size: 11px; color: #ffe9a8; text-align: center; padding: 2px 0 4px; white-space: nowrap; }
+  #minimap { display: block; width: 150px; height: 105px; image-rendering: pixelated; image-rendering: crisp-edges; background: #2a2438; border: 1px solid #6d5f8c; }
+  #stats { position: absolute; left: 12px; top: 158px; width: 210px; }
   #stats .name { font-size: 14px; color: #ffe9a8; margin-bottom: 6px; letter-spacing: .5px; }
   .bar { height: 10px; background: #2e2738; border: 1px solid #6d5f8c; margin-bottom: 4px; position: relative; overflow: hidden; }
   .bar > i { display: block; height: 100%; transition: width .18s; }
@@ -146,6 +149,32 @@
   .item .ic { font-size: 20px; display: block; }
   .item.unknown { color: #8f83a8; }
   #invfoot { margin-top: 14px; font-size: 12px; color: #b8a9d4; }
+  /* ---- 传送地图 ---- */
+  #teleport {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(12,9,18,.82); pointer-events: auto; z-index: 16;
+  }
+  #tpcard { width: min(560px, 90%); padding: 20px 24px; max-height: 86vh; overflow: auto; position: relative; }
+  #tpcard h2 { font-size: 17px; color: #ffe9a8; margin: 0 0 4px; font-weight: 500; padding-right: 44px; }
+  #tpcard .tpsub { font-size: 11px; color: #b8a9d4; margin-bottom: 14px; }
+  #tpClose {
+    position: absolute; right: 10px; top: 10px; width: 40px; height: 40px;
+    background: rgba(109,90,158,.9); border: 2px solid #b9a6e8; border-radius: 50%;
+    color: #fff; font-size: 20px; line-height: 1; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; touch-action: manipulation; z-index: 2;
+  }
+  #tpClose:active { background: #8a73c4; transform: scale(.92); }
+  #tpgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+  .tpspot {
+    background: rgba(255,255,255,.05); border: 1px solid #6d5f8c; border-radius: 4px;
+    padding: 10px 12px; font-size: 13px; cursor: pointer; color: #f6f0e6; touch-action: manipulation;
+  }
+  .tpspot .tpico { color: #a9e6ff; margin-right: 6px; }
+  .tpspot.locked { color: #7d7192; border-style: dashed; cursor: not-allowed; }
+  .tpspot.locked .tpico { color: #6d5f8c; }
+  .tpspot.unlocked:hover { background: #4a3d68; border-color: #ffe9a8; }
+  .tpspot.current { border-color: #ffe9a8; background: rgba(255,233,168,.12); }
+  #tpfoot { margin-top: 14px; font-size: 12px; color: #b8a9d4; }
   #help {
     position: absolute; left: 12px; bottom: 12px; font-size: 11px; color: #c3b6dc;
     background: rgba(28,22,36,.72); padding: 6px 9px; border-radius: 3px; line-height: 1.5;
@@ -188,9 +217,9 @@
   #tbId   { width: 50px; height: 50px; right: 74px; bottom: 60px; }
   #tbLoot { width: 50px; height: 50px; right: 110px;bottom: 6px;  }
   #tbHeal { width: 50px; height: 50px; right: 6px;  bottom: 148px; border-color:#8ad6a8; }
-  /* 小功能键移到左上角下方，避免和技能挤在一起 */
+  /* 小功能键放底部中间，避开左上角小地图和状态栏 */
   #tbmisc {
-    position: absolute; left: 3%; top: 132px; display: flex; gap: 8px; pointer-events: auto;
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; display: flex; gap: 8px; pointer-events: auto;
   }
   #tbmisc .tb { position: static; width: 42px; height: 42px; font-size: 15px; }
   #rotate {
@@ -211,6 +240,10 @@
     <canvas id="game" width="640" height="360"></canvas>
 
     <div class="layer" id="hud">
+      <div class="panel" id="minimapPanel">
+        <div id="regionName">灰烬村</div>
+        <canvas id="minimap" width="150" height="105"></canvas>
+      </div>
       <div class="panel" id="stats">
         <div class="name" id="pname">巫尧 · Lv.1</div>
         <div class="bar hp"><i id="hpbar" style="width:100%"></i><span class="barlabel" id="hptext">100/100</span></div>
@@ -238,7 +271,7 @@
         <div class="hint">空格 / 回车 继续</div>
       </div>
       <div id="choices"></div>
-      <div id="help">WASD 移动 · J 火球/火流星 · Q 鉴定 · E 交互 · F 翻尸 · K 回春 · Esc 背包 · R 读档 · 1 存档</div>
+      <div id="help">WASD 移动 · J 火球 · Q 鉴定 · E 交互 · F 翻尸 · K 回春 · M 传送地图 · Esc 背包 · R 读档 · 1 存档</div>
       <div id="fade"></div>
     </div>
 
@@ -252,6 +285,7 @@
         <div class="tb" id="tbHeal">❤<small>回春</small></div>
       </div>
       <div id="tbmisc">
+        <div class="tb" id="tbMap">🗺</div>
         <div class="tb" id="tbBag">🎒</div>
         <div class="tb" id="tbSave">💾</div>
         <div class="tb" id="tbLoad">↩</div>
@@ -294,6 +328,16 @@
         <div id="invClose">✕</div>
         <div id="invgrid"></div>
         <div id="invfoot">点右上角 ✕ 或按 Esc 关闭 · 未鉴定物品显示灰色</div>
+      </div>
+    </div>
+
+    <div id="teleport">
+      <div class="panel" id="tpcard">
+        <h2>传送地图</h2>
+        <div id="tpClose">✕</div>
+        <div class="tpsub">走过一次的地区会自动点亮锚点 · 点亮后可从这里传送</div>
+        <div id="tpgrid"></div>
+        <div id="tpfoot">点右上角 ✕ 或按 M / Esc 关闭 · 灰色锚点尚未解锁</div>
       </div>
     </div>
   </div>
